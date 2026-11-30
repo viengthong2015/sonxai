@@ -53,6 +53,29 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    id: 'stats',
+    icon: 'fa-solid fa-chart-column',
+    title: msg('Visitor statistics'),
+    intro: msg('See how many people visit the public website: today, in the last 7 days and in the last 30 days.'),
+    open: { to: '/admin/stats', label: msg('Visitor statistics') },
+    steps: [
+      {
+        items: [
+          msg('Open **Visitor statistics** in the sidebar. The Dashboard also shows **Visitors today**.'),
+          msg('Choose the period in the row at the top: **Today**, **Last 7 days** or **Last 30 days**. Everything on the screen follows that choice.'),
+          msg('The cards show the visitors today, the visitors and page views in the period (compared with the period before), and the busiest day or hour.'),
+          msg('The chart shows visitors per day (per hour for today). Switch between **Visitors** and **Page views** above it, and point at a column to see its numbers.'),
+          msg('Open **Daily visitor counts** under the chart for the numbers of every day in a table. **Most visited pages** lists the most popular pages.'),
+        ],
+      },
+    ],
+    tips: [
+      msg('__How visitors are counted:__ a person is counted once per day, however many pages they open; every page they open is a page view. No names or IP addresses are stored.'),
+      msg('Search-engine robots, the admin preview and visitors who use “Do Not Track” are not counted, so the numbers are a little lower than the real traffic.'),
+      msg('Days and hours are in school time (Laos, UTC+7).'),
+    ],
+  },
+  {
     id: 'menu',
     icon: 'fa-solid fa-bars-staggered',
     title: msg('Menu bar (top navigation)'),

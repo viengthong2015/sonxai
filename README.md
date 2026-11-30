@@ -72,6 +72,7 @@ The admin username and password are `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PA
 
 | Screen | What you can do |
 |---|---|
+| **Visitor statistics** | Visitors and page views of the public website for **Today** (per hour), **Last 7 days** and **Last 30 days** (per day): summary cards with the change against the previous period, an interactive chart, a table of daily counts and the most visited pages. Privacy-friendly: a visitor is counted once per day with an anonymous code that changes daily; no IP addresses are stored, bots and “Do Not Track” visitors are skipped, and data older than 400 days is deleted. |
 | **Menus & Pages** | Create, rename, reorder (↑ ↓), hide or delete top-navigation items. A menu is either a **page** (built from content blocks) or a **link** (external URL). Choose which page is the home page. |
 | **Edit content** | Build a page from blocks: Hero banner, Page header, Statistics, Feature cards, Call to action, Text section (rich text editor), Image + text, Partners, Application form. Add, insert, reorder, duplicate, hide and delete blocks. Use the **English / ລາວ** switch to edit each language. |
 | **Site settings** | School name and logo, Dashboard button, footer text, contact details, social links, application form grades. |

@@ -22,6 +22,7 @@ const UsersPage = lazyNamed(() => import('./admin/UsersPage'), 'UsersPage');
 const TranslationsPage = lazyNamed(() => import('./admin/TranslationsPage'), 'TranslationsPage');
 const LanguagesPage = lazyNamed(() => import('./admin/LanguagesPage'), 'LanguagesPage');
 const HelpPage = lazyNamed(() => import('./admin/HelpPage'), 'HelpPage');
+const StatsPage = lazyNamed(() => import('./admin/StatsPage'), 'StatsPage');
 
 export default function App() {
   return (
@@ -62,6 +63,7 @@ export default function App() {
               <Route path="publish" element={<PublishPage />} />
               <Route path="users" element={<UsersPage />} />
               <Route path="help" element={<HelpPage />} />
+              <Route path="stats" element={<StatsPage />} />
               <Route path="*" element={<Navigate to="/admin" replace />} />
             </Route>
           </Route>

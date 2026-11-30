@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useVisitorStats } from './StatsPage';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../lib/api';
@@ -19,6 +20,21 @@ function Tile({ icon, tone, label, value, to }: { icon: string; tone: string; la
         <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{label}</div>
       </div>
     </Link>
+  );
+}
+
+/** Today's visitors, linking to the full statistics. */
+function VisitorsTodayTile() {
+  const at = useAT();
+  const q = useVisitorStats('today');
+  return (
+    <Tile
+      icon="fa-solid fa-chart-column"
+      tone="bg-sky-50 text-sky-600"
+      label={at('Visitors today')}
+      value={q.data ? q.data.today_totals.visitors : '–'}
+      to="/admin/stats?period=today"
+    />
   );
 }
 
@@ -49,7 +65,8 @@ export function DashboardPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4 mb-8">
+        <VisitorsTodayTile />
         <Tile icon="fa-solid fa-bars-staggered" tone="bg-brand-50 text-brand-600" label={at('Menu items')} value={d.menus} to="/admin/menus" />
         <Tile icon="fa-solid fa-layer-group" tone="bg-hibiscus-50 text-hibiscus-600" label={at('Content blocks')} value={d.blocks} to="/admin/menus" />
         <Tile icon="fa-solid fa-inbox" tone="bg-amber-50 text-amber-600" label={at('New applications')} value={d.applications_new} to="/admin/applications" />

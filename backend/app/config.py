@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     # Language fonts are stored in the database (they survive redeploys on hosts without a disk).
     max_font_mb: int = 10
 
+    # Visitor statistics: the school's time zone as a fixed UTC offset (Laos: +7, no DST),
+    # and how long page views are kept before they are deleted.
+    stats_utc_offset_hours: int = 7
+    stats_keep_days: int = 400
+
     frontend_dist: Path = BASE_DIR.parent / "frontend" / "dist"
 
     initial_admin_username: str = "admin"

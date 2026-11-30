@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
 import { useLang } from '../lib/i18n';
+import { reportVisit } from '../lib/visits';
 import type { Menu, PageData } from '../lib/types';
 import { BlockRenderer } from './blocks/BlockRenderer';
 import { useSite } from './SiteContext';
@@ -40,6 +41,12 @@ export function PageView() {
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [slug]);
+
+  // Visitor statistics: count real page views of the live site only (never the admin preview).
+  const location = useLocation();
+  useEffect(() => {
+    if (mode === 'live' && q.data) reportVisit(location.pathname);
+  }, [mode, q.data, location.pathname]);
 
   useEffect(() => {
     const siteName = `${t(site.settings.site_name)} ${t(site.settings.site_tagline)}`.trim();
