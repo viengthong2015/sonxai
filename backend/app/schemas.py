@@ -1,10 +1,10 @@
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .sanitize import ContentError, safe_url
+from .sanitize import ContentError, clean_html, safe_url
 
 # Language codes such as "en", "lo", "th", "zh", "pt-br" (lowercase BCP 47-style).
 LANG_CODE_RE = re.compile(r"^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$")
@@ -20,10 +20,11 @@ BLOCK_TYPES = (
     "image_text",
     "partners",
     "enrollment_form",
+    "activities",
 )
 BlockType = Literal[
     "hero", "page_header", "stats", "cards", "cta", "rich_text", "image_text",
-    "partners", "enrollment_form",
+    "partners", "enrollment_form", "activities",
 ]
 APPLICATION_STATUSES = ("new", "contacted", "enrolled", "archived")
 
@@ -239,3 +240,86 @@ class MediaOut(ORMModel):
     content_type: str
     size: int
     created_at: datetime
+
+
+# ---------------------------------------------------------------- activities
+def _needs_english(value: dict[str, str]) -> dict[str, str]:
+    if not (value.get("en") or "").strip():
+        raise ValueError("The English text is required.")
+    return value
+
+
+def _localized_html(value: dict[str, str]) -> dict[str, str]:
+    """A story in several languages; each is cleaned like any other CMS rich text."""
+    if len(value) > 30:
+        raise ValueError("Too many languages.")
+    out: dict[str, str] = {}
+    for code, html in value.items():
+        if not LANG_CODE_RE.match(code):
+            raise ValueError(f"'{code}' is not a valid language code.")
+        if len(html) > 20000:
+            raise ValueError(f"The {code} story is too long.")
+        out[code] = clean_html(html)
+    return out
+
+
+RequiredText = Annotated[LocalizedText, AfterValidator(_needs_english)]
+LocalizedHtml = Annotated[dict[str, str], AfterValidator(_localized_html)]
+ActivityLayout = Literal["gallery", "story", "highlight", "slideshow"]
+
+
+class ActivityCreate(BaseModel):
+    title: RequiredText
+    activity_date: date | None = None
+    category_id: int | None = None
+
+
+class ActivityUpdate(BaseModel):
+    """Only the fields sent are changed (category_id: null clears the category)."""
+
+    title: RequiredText | None = None
+    summary: LocalizedText | None = None
+    story_html: LocalizedHtml | None = None
+    activity_date: date | None = None
+    category_id: int | None = None
+    layout: ActivityLayout | None = None
+    cover_item_id: int | None = None
+    consent_confirmed: bool | None = None
+    is_published: bool | None = None
+
+
+class ActivityCategoryIn(BaseModel):
+    name: RequiredText
+    color: str = Field(default="brand", max_length=20, pattern=r"^[a-z]+$")
+    icon: str = Field(default="fa-solid fa-star", max_length=60, pattern=r"^[a-z0-9 \-]+$")
+
+
+class IdsIn(BaseModel):
+    ids: list[int] = Field(max_length=1000)
+
+
+class VideoIn(BaseModel):
+    url: str = Field(max_length=500)
+
+
+def _localized_long(value: dict[str, str]) -> dict[str, str]:
+    """Like LocalizedText, but up to 1000 characters (a photo's caption or short story)."""
+    if len(value) > 30:
+        raise ValueError("Too many languages.")
+    out: dict[str, str] = {}
+    for code, text in value.items():
+        if not LANG_CODE_RE.match(code):
+            raise ValueError(f"'{code}' is not a valid language code.")
+        text = text.strip()
+        if len(text) > 1000:
+            raise ValueError(f"The {code} text is too long (max 1000 characters).")
+        out[code] = text
+    return out
+
+
+LocalizedLongText = Annotated[dict[str, str], AfterValidator(_localized_long)]
+
+
+class ActivityItemUpdate(BaseModel):
+    caption: LocalizedLongText | None = None
+    alt: LocalizedText | None = None

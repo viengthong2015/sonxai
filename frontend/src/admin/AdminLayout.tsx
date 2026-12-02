@@ -15,6 +15,7 @@ const NAV = [
   { to: '/admin', label: msg('Dashboard'), icon: 'fa-solid fa-gauge', end: true },
   { to: '/admin/stats', label: msg('Visitor statistics'), icon: 'fa-solid fa-chart-column' },
   { to: '/admin/menus', label: msg('Menus & Pages'), icon: 'fa-solid fa-bars-staggered' },
+  { to: '/admin/activities', label: msg('Activities'), icon: 'fa-solid fa-camera-retro' },
   { to: '/admin/applications', label: msg('Applications'), icon: 'fa-solid fa-inbox' },
   { to: '/admin/settings', label: msg('Site settings'), icon: 'fa-solid fa-sliders' },
   { to: '/admin/translations', label: msg('Translations'), icon: 'fa-solid fa-language' },

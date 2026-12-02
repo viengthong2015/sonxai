@@ -12,6 +12,14 @@ _UNAUTHORIZED = HTTPException(
 )
 
 
+def optional_user(request: Request, db: Session = Depends(get_db)) -> User | None:
+    """The signed-in administrator, or None for visitors (no error)."""
+    try:
+        return get_current_user(request, db)
+    except HTTPException:
+        return None
+
+
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     token = request.cookies.get(settings.cookie_name)
     if not token:

@@ -9,10 +9,11 @@ import { RichTextEditor } from './components/RichTextEditor';
 import { Spinner, Toggle } from './components/ui';
 import { translateTexts, useMachineTranslation } from './autoTranslate';
 import { useAT } from './i18n';
+import { useCategories } from './activities/api';
 import { errorMessage } from '../lib/api';
 import { useToast } from '../lib/toast';
 
-export type FieldType = 'text' | 'textarea' | 'richtext' | 'url' | 'image' | 'icon' | 'bool' | 'select' | 'color' | 'list';
+export type FieldType = 'text' | 'textarea' | 'richtext' | 'url' | 'image' | 'icon' | 'bool' | 'select' | 'color' | 'list' | 'activity_category';
 
 export interface FieldDef {
   key: string;
@@ -160,11 +161,29 @@ function FieldInput({ field, value, onChange, lang }: { field: FieldDef; value: 
           ))}
         </div>
       );
+    case 'activity_category':
+      return <ActivityCategorySelect value={str} onChange={onChange} />;
     case 'list':
       return <ListInput field={field} value={Array.isArray(value) ? (value as BlockData[]) : []} onChange={onChange} lang={lang} />;
     default:
       return null;
   }
+}
+
+/** A select of the activity categories (from the Activities screen); empty = all categories. */
+function ActivityCategorySelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const at = useAT();
+  const cats = useCategories();
+  return (
+    <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{at('All categories')}</option>
+      {cats.data?.map((c) => (
+        <option key={c.id} value={String(c.id)}>
+          {pickLocalized(c.name, SOURCE_LANG)}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 function ListInput({ field, value, onChange, lang }: { field: FieldDef; value: BlockData[]; onChange: (v: BlockData[]) => void; lang: Lang }) {

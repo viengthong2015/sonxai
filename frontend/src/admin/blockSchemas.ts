@@ -180,6 +180,32 @@ export const BLOCK_SCHEMAS: BlockSchema[] = [
     defaults: () => ({ eyebrow: L(''), title: L('Title'), html: L(''), image_url: '', image_alt: L(''), image_icon: 'fa-solid fa-school', image_position: 'right', button_action: 'none', button_label: L(''), button_url: '' }),
   },
   {
+    type: 'activities',
+    name: msg('Activities'),
+    description: msg('School activities as cards with cover photos: the latest few, or all of them with filters (the Gallery).'),
+    icon: 'fa-solid fa-camera-retro',
+    summaryKey: 'title',
+    fields: [
+      { key: 'eyebrow', label: msg('Small label'), type: 'text', localized: true },
+      { key: 'title', label: msg('Section title'), type: 'text', localized: true },
+      { key: 'subtitle', label: msg('Section subtitle'), type: 'textarea', localized: true },
+      {
+        key: 'show',
+        label: msg('Show'),
+        type: 'select',
+        half: true,
+        options: [
+          { value: 'latest3', label: msg('The latest 3 activities') },
+          { value: 'latest6', label: msg('The latest 6 activities') },
+          { value: 'all', label: msg('All activities, with filters') },
+        ],
+      },
+      { key: 'category', label: msg('Category'), type: 'activity_category', half: true, help: msg('Only show activities of one category, or all of them.') },
+      { key: 'background', label: msg('Background'), type: 'select', half: true, options: [{ value: 'slate', label: msg('Light grey') }, { value: 'white', label: msg('White') }] },
+    ],
+    defaults: () => ({ eyebrow: L(''), title: L('Life at school'), subtitle: L(''), show: 'latest3', category: '', background: 'slate' }),
+  },
+  {
     type: 'partners',
     name: msg('Partners / logos'),
     description: msg('Grid of partner organisations with logo or icon.'),

@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import type { BlockData, BlockType, PageBlock } from '../../lib/types';
 import { GuideBlock } from '../SectionGuide';
+import { Activities } from './Activities';
 import { Cards } from './Cards';
 import { Cta } from './Cta';
 import { EnrollmentForm } from './EnrollmentForm';
@@ -21,6 +22,7 @@ const COMPONENTS: Record<BlockType, ComponentType<{ data: BlockData }>> = {
   image_text: ImageText,
   partners: Partners,
   enrollment_form: EnrollmentForm,
+  activities: Activities,
 };
 
 /** In preview guide mode: label each block and link it to the page editor. */

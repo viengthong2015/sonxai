@@ -24,10 +24,11 @@ import type { FieldDef } from './fields';
 import { msg, useAdminI18n, useAT, type AT } from './i18n';
 import { AdminText, Bar, LangColumns, TranslationTable, WebsiteText, useSaveSettings, useTranslateEverything, type Row } from './languageTools';
 import { useDraftSettings, useEditLanguages } from './languages';
+import { imageUrl, saveActivity, saveItem, useActivities, useActivity, useCategories, useRefreshActivities } from './activities/api';
 import { useInvalidateDraft } from './publish';
 
 type Tab = 'labels' | 'content';
-type LabelPart = 'menu' | 'site' | 'website' | 'admin';
+type LabelPart = 'menu' | 'site' | 'categories' | 'website' | 'admin';
 
 /* ---------------------------------------------------------------- unsaved-changes registry */
 const DirtyCtx = createContext<(id: string, dirty: boolean) => void>(() => {});
@@ -343,13 +344,14 @@ function LabelTranslate({ code, part, setPart }: { code: string; part: LabelPart
   const parts: { id: LabelPart; icon: string; label: string; text: string }[] = [
     { id: 'menu', icon: 'fa-solid fa-bars-staggered', label: at('Menu bar'), text: at('Names of the pages and links in the top menu.') },
     { id: 'site', icon: 'fa-solid fa-sliders', label: at('Header & footer'), text: at('Short labels: school name, tagline, Dashboard button, footer name, application form title and grade names. Longer texts are under Content translate.') },
+    { id: 'categories', icon: 'fa-solid fa-camera-retro', label: at('Activity categories'), text: at('The category names visitors use to filter activities in the Gallery.') },
     { id: 'website', icon: 'fa-solid fa-globe', label: at('Website text'), text: at('Fixed interface wording on the website: buttons, form labels and short messages.') },
     { id: 'admin', icon: 'fa-solid fa-user-shield', label: at('Admin panel text'), text: at('The wording of this admin panel, including the User manual. Used right away, no publishing needed.') },
   ];
   const current = parts.find((p) => p.id === part)!;
   return (
     <>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-4" role="tablist" aria-label={at('Label translate')}>
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 mb-4" role="tablist" aria-label={at('Label translate')}>
         {parts.map((p) => (
           <button
             key={p.id}
@@ -369,6 +371,7 @@ function LabelTranslate({ code, part, setPart }: { code: string; part: LabelPart
       {part === 'menu' && <section className="card"><MenuLabels code={code} /></section>}
       {part === 'site' && <SiteTexts code={code} onlyMissing={onlyMissing} kind="label" />}
       {part === 'website' && <section className="card"><WebsiteText code={code} uiStrings={uiStrings} onDirty={reportWebsite} /></section>}
+      {part === 'categories' && <section className="card"><CategoryLabels code={code} /></section>}
       {part === 'admin' && <section className="card"><AdminText code={code} onDirty={reportAdmin} /></section>}
     </>
   );
@@ -518,6 +521,156 @@ function SiteContent({ code }: { code: string }) {
 }
 
 const SITE_KEY = 'site';
+const ACT_PREFIX = 'act-';
+
+/** Activities in the Content translate list (they are not pages but have their own text). */
+function ActivityNav({ activeId, setPage }: { activeId: number | null; setPage: (key: string) => void }) {
+  const at = useAT();
+  const q = useActivities();
+  if (!q.data?.length) return null;
+  return (
+    <>
+      <div className="px-2.5 pt-3 pb-2 text-xs font-bold uppercase tracking-wide text-slate-500">{at('Activities')}</div>
+      {q.data.map((a) => (
+        <button
+          key={a.id}
+          type="button"
+          onClick={() => setPage(`${ACT_PREFIX}${a.id}`)}
+          aria-current={activeId === a.id ? 'page' : undefined}
+          className={`w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm ${activeId === a.id ? 'bg-brand-50 text-brand-800 font-semibold' : 'text-slate-600 hover:bg-slate-50'}`}
+        >
+          <i className="fa-solid fa-camera-retro w-4 text-center text-slate-400" />
+          <span className="flex-1 truncate">{pickLocalized(a.title, SOURCE_LANG)}</span>
+          {!a.is_published && <span className="text-[10px] font-bold text-amber-700">{at('Draft')}</span>}
+        </button>
+      ))}
+    </>
+  );
+}
+
+const ACTIVITY_FIELDS: FieldDef[] = [
+  { key: 'title', label: msg('Title'), type: 'text', localized: true },
+  { key: 'summary', label: msg('Summary'), type: 'textarea', localized: true },
+  { key: 'story_html', label: msg('Story'), type: 'richtext', localized: true },
+];
+const ITEM_FIELDS: FieldDef[] = [
+  { key: 'caption', label: msg('Caption or short story'), type: 'textarea', localized: true },
+  { key: 'alt', label: msg('Description for screen readers'), type: 'text', localized: true },
+];
+
+/** An activity's title, summary, story and every photo or video caption. */
+function ActivityContent({ activityId, code }: { activityId: number; code: string }) {
+  const at = useAT();
+  const toast = useToast();
+  const refresh = useRefreshActivities();
+  const q = useActivity(activityId);
+  const [onlyMissing, setOnlyMissing] = useState(false);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const a = q.data;
+  const main = useMemo(() => (a ? { title: a.title, summary: a.summary, story_html: a.story_html } : {}), [a]);
+  if (q.isPending) return <LoadingBlock />;
+  if (q.isError || !a) return <ErrorBlock message={errorMessage(q.error)} onRetry={() => q.refetch()} />;
+
+  const run = async (id: string, fn: () => Promise<unknown>) => {
+    setSavingId(id);
+    try {
+      await fn();
+      refresh(activityId);
+      toast(a.is_published ? at('Saved. The change is live on the website.') : at('Saved.'));
+    } catch (e) {
+      toast(errorMessage(e), 'error');
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4 min-w-0">
+      <div className="card px-5 py-3.5 flex flex-wrap items-center gap-3">
+        <div className="flex-1 min-w-[180px]">
+          <div className="font-bold text-slate-900 flex items-center gap-2 flex-wrap">
+            {pickLocalized(a.title, SOURCE_LANG)}
+            {a.is_published ? <Badge tone="green">{at('Published')}</Badge> : <Badge tone="amber">{at('Draft')}</Badge>}
+          </div>
+          <div className="text-xs text-slate-500">/activities/{a.slug}</div>
+        </div>
+        <Toggle checked={onlyMissing} onChange={setOnlyMissing} label={<span className="text-sm text-slate-600">{at('Only untranslated')}</span>} />
+        <Link to={`/admin/activities/${a.id}`} className="btn-secondary !py-1.5 !text-xs"><i className="fa-solid fa-pen-to-square" /> {at('Edit activity')}</Link>
+      </div>
+      <SlotCard
+        id={`act-${a.id}`}
+        title={at('Title and story')}
+        icon="fa-solid fa-camera-retro"
+        fields={ACTIVITY_FIELDS}
+        value={main}
+        code={code}
+        onlyMissing={onlyMissing}
+        saving={savingId === 'main'}
+        onSave={(d) => run('main', () => saveActivity(a.id, { title: d.title, summary: d.summary, story_html: d.story_html }))}
+      />
+      {(a.items ?? []).map((item, i) => (
+        <SlotCard
+          key={item.id}
+          id={`act-item-${item.id}`}
+          title={
+            <span className="flex items-center gap-2">
+              {item.image || item.video?.thumb_url ? (
+                <img src={item.image ? imageUrl(item.image.id) : item.video!.thumb_url!} alt="" className="w-10 h-8 rounded object-cover" />
+              ) : null}
+              {item.kind === 'photo' ? at('Photo {n}', { n: i + 1 }) : at('Video {n}', { n: i + 1 })}
+            </span>
+          }
+          fields={ITEM_FIELDS}
+          value={{ caption: item.caption, alt: item.alt }}
+          code={code}
+          onlyMissing={onlyMissing}
+          saving={savingId === `item-${item.id}`}
+          emptyText={at('No English caption to translate.')}
+          onSave={(d) => run(`item-${item.id}`, () => saveItem(item.id, { caption: d.caption as Localized, alt: d.alt as Localized }))}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Category names (Label translate → Activity categories). */
+function CategoryLabels({ code }: { code: string }) {
+  const at = useAT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const reportDirty = useDirtyReporter('labels-categories');
+  const cats = useCategories();
+  const save = useMutation({
+    mutationFn: async (next: Record<string, string>) => {
+      for (const c of cats.data ?? []) {
+        const value = next[String(c.id)] ?? '';
+        if (value === (c.name[code] ?? '')) continue;
+        await api.put(`/admin/activity-categories/${c.id}`, { name: { ...c.name, [code]: value }, color: c.color, icon: c.icon });
+      }
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['activity-categories'] });
+      qc.invalidateQueries({ queryKey: ['public-activities'] });
+      toast(at('Category names saved. They show on the website right away.'));
+    },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  });
+  const rows = useMemo<Row[]>(() => (cats.data ?? []).map((c) => ({ key: String(c.id), english: c.name[SOURCE_LANG] ?? '' })), [cats.data]);
+  const saved = useMemo(() => Object.fromEntries((cats.data ?? []).map((c) => [String(c.id), c.name[code] ?? ''])), [cats.data, code]);
+  if (cats.isPending) return <LoadingBlock />;
+  if (cats.isError) return <ErrorBlock message={errorMessage(cats.error)} onRetry={() => cats.refetch()} />;
+  return (
+    <TranslationTable
+      code={code}
+      rows={rows}
+      saved={saved}
+      saving={save.isPending}
+      savedMessage={at('The category names shown on the Gallery filters and on activity cards.')}
+      onSave={(next) => save.mutate(next)}
+      onDirty={reportDirty}
+    />
+  );
+}
 
 function ContentTranslate({ code, pageKey, setPage, progress }: { code: string; pageKey: string | null; setPage: (key: string) => void; progress?: TranslationProgress }) {
   const at = useAT();
@@ -529,8 +682,9 @@ function ContentTranslate({ code, pageKey, setPage, progress }: { code: string; 
     const item = progress?.items.find((x) => x.kind === 'menu' && x.id === id);
     return item ? item.total - (item.filled[code] ?? 0) : null;
   };
-  const siteSelected = pageKey === SITE_KEY || pages.length === 0;
-  const page = siteSelected ? null : pages.find((p) => String(p.id) === pageKey) ?? pages.find((p) => p.is_home) ?? pages[0];
+  const activityId = pageKey?.startsWith(ACT_PREFIX) ? Number(pageKey.slice(ACT_PREFIX.length)) : null;
+  const siteSelected = activityId === null && (pageKey === SITE_KEY || pages.length === 0);
+  const page = siteSelected || activityId !== null ? null : pages.find((p) => String(p.id) === pageKey) ?? pages.find((p) => p.is_home) ?? pages[0];
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[230px_1fr] gap-4 items-start">
@@ -568,8 +722,15 @@ function ContentTranslate({ code, pageKey, setPage, progress }: { code: string; 
             </button>
           );
         })}
+        <ActivityNav activeId={activityId} setPage={setPage} />
       </nav>
-      {page ? <PageContent key={`${page.id}-${code}`} menu={page} code={code} /> : <SiteContent key={code} code={code} />}
+      {activityId !== null ? (
+        <ActivityContent key={`${activityId}-${code}`} activityId={activityId} code={code} />
+      ) : page ? (
+        <PageContent key={`${page.id}-${code}`} menu={page} code={code} />
+      ) : (
+        <SiteContent key={code} code={code} />
+      )}
     </div>
   );
 }
@@ -591,7 +752,7 @@ export function TranslationsPage() {
   const language: Language | undefined = targets.find((t) => t.code === code);
   const tab: Tab = params.get('tab') === 'content' ? 'content' : 'labels';
   const partParam = params.get('part');
-  const part: LabelPart = partParam === 'site' || partParam === 'website' || partParam === 'admin' ? partParam : 'menu';
+  const part: LabelPart = partParam === 'site' || partParam === 'categories' || partParam === 'website' || partParam === 'admin' ? partParam : 'menu';
   const pageKey = params.get('page');
   const everything = useTranslateEverything(language, progress.data);
 

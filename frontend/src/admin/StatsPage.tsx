@@ -14,6 +14,7 @@ import { pickLocalized, SOURCE_LANG } from '../lib/i18n';
 import type { Menu } from '../lib/types';
 import { ErrorBlock, LoadingBlock, PageTitle } from './components/ui';
 import { useAdminI18n, useAT, type AT } from './i18n';
+import { useActivities } from './activities/api';
 
 type Period = 'today' | '7d' | '30d';
 type Measure = 'visitors' | 'pageviews';
@@ -255,7 +256,12 @@ export function StatsPage() {
     { id: '30d', label: at('Last 30 days') },
   ];
 
+  const activities = useActivities();
   const pageName = (path: string) => {
+    if (path.startsWith('/activities/')) {
+      const a = activities.data?.find((x) => `/activities/${x.slug}` === path);
+      return a ? `${pickLocalized(a.title, SOURCE_LANG)} (${at('activity')})` : path;
+    }
     const list = menus.data ?? [];
     const menu = path === '/' ? list.find((x) => x.is_home) : list.find((x) => `/${x.slug}` === path);
     return menu ? pickLocalized(menu.label, SOURCE_LANG) : path;

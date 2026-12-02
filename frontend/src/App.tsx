@@ -2,6 +2,7 @@ import { lazy, Suspense, type ComponentType } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { RequireAuth, SessionWatcher } from './admin/auth';
 import { AdminI18nOutlet } from './admin/i18n';
+import { ActivityPage } from './public/activities/ActivityPage';
 import { NotFound, PageView } from './public/PageView';
 import { FullPageSpinner, PublicLayout } from './public/PublicLayout';
 
@@ -23,6 +24,8 @@ const TranslationsPage = lazyNamed(() => import('./admin/TranslationsPage'), 'Tr
 const LanguagesPage = lazyNamed(() => import('./admin/LanguagesPage'), 'LanguagesPage');
 const HelpPage = lazyNamed(() => import('./admin/HelpPage'), 'HelpPage');
 const StatsPage = lazyNamed(() => import('./admin/StatsPage'), 'StatsPage');
+const ActivitiesPage = lazyNamed(() => import('./admin/activities/ActivitiesPage'), 'ActivitiesPage');
+const ActivityEditor = lazyNamed(() => import('./admin/activities/ActivityEditor'), 'ActivityEditor');
 
 export default function App() {
   return (
@@ -42,6 +45,7 @@ export default function App() {
               }
             >
               <Route index element={<PageView />} />
+              <Route path="activities/:slug" element={<ActivityPage />} />
               <Route path=":slug" element={<PageView />} />
               <Route path="*" element={<NotFound />} />
             </Route>
@@ -64,6 +68,8 @@ export default function App() {
               <Route path="users" element={<UsersPage />} />
               <Route path="help" element={<HelpPage />} />
               <Route path="stats" element={<StatsPage />} />
+              <Route path="activities" element={<ActivitiesPage />} />
+              <Route path="activities/:id" element={<ActivityEditor />} />
               <Route path="*" element={<Navigate to="/admin" replace />} />
             </Route>
           </Route>
@@ -71,6 +77,7 @@ export default function App() {
           {/* Public website (published content only) */}
           <Route element={<PublicLayout mode="live" />}>
             <Route index element={<PageView />} />
+            <Route path="activities/:slug" element={<ActivityPage />} />
             <Route path=":slug" element={<PageView />} />
             <Route path="*" element={<NotFound />} />
           </Route>

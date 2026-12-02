@@ -184,3 +184,93 @@ class PageVisit(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class StoredImage(Base):
+    """A photo stored in the database as two WebP versions (see images.py)."""
+
+    __tablename__ = "stored_images"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    content_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)  # of the large version
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Deferred: listings and pages load many StoredImage rows but never need the bytes.
+    large: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
+    thumb: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
+    size: Mapped[int] = mapped_column(Integer, nullable=False)
+    uploaded_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class ActivityCategory(Base):
+    """A category of school activities (Sports, Field trips…), with a site accent colour."""
+
+    __tablename__ = "activity_categories"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)  # localized
+    color: Mapped[str] = mapped_column(String(20), default="brand", nullable=False)
+    icon: Mapped[str] = mapped_column(String(60), default="fa-solid fa-star", nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class Activity(TimestampMixin, Base):
+    """A school activity: title, date, story, and its photos and videos (activity_items).
+
+    Published one by one (not through the site-wide snapshot); edits to a published activity
+    are live immediately.
+    """
+
+    __tablename__ = "activities"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    slug: Mapped[str] = mapped_column(String(120), unique=True, index=True, nullable=False)
+    title: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    story: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)  # HTML per language
+    activity_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("activity_categories.id", ondelete="SET NULL"), nullable=True
+    )
+    layout: Mapped[str] = mapped_column(String(20), default="gallery", nullable=False)
+    cover_item_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_published: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
+    consent_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    category: Mapped["ActivityCategory | None"] = relationship()
+    items: Mapped[list["ActivityItem"]] = relationship(
+        back_populates="activity",
+        order_by="(ActivityItem.sort_order, ActivityItem.id)",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class ActivityItem(Base):
+    """One photo or video of an activity, with its own caption/short story."""
+
+    __tablename__ = "activity_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    activity_id: Mapped[int] = mapped_column(
+        ForeignKey("activities.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)  # photo | video
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    caption: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    alt: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    # The photo, or a video's uploaded thumbnail (Facebook videos have none of their own).
+    image_id: Mapped[int | None] = mapped_column(
+        ForeignKey("stored_images.id", ondelete="SET NULL"), nullable=True
+    )
+    video_provider: Mapped[str | None] = mapped_column(String(20))  # youtube | facebook
+    video_ref: Mapped[str | None] = mapped_column(String(300))  # YouTube id or Facebook URL
+
+    activity: Mapped[Activity] = relationship(back_populates="items")
+    image: Mapped["StoredImage | None"] = relationship()

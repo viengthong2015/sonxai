@@ -1,8 +1,12 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Application, LanguageFont
+from ..deps import optional_user
+from ..models import Activity, ActivityItem, Application, LanguageFont, StoredImage, User
 from ..schemas import ApplicationCreate
 from ..security import application_limiter, client_ip
 from ..services import latest_publication, page_payload, site_payload
@@ -79,3 +83,32 @@ def get_font(font_id: int, db: Session = Depends(get_db)):
         media_type=font.content_type,
         headers={"Cache-Control": "public, max-age=31536000, immutable"},
     )
+
+
+@router.get("/images/{image_id}/{size}")
+def get_image(
+    image_id: int,
+    size: Literal["large", "thumb"],
+    db: Session = Depends(get_db),
+    user: User | None = Depends(optional_user),
+):
+    """An activity photo. Visitors only get photos of published activities (parents agreed);
+    signed-in staff also see drafts, without caching. Published photos are cached for a day,
+    so a photo taken offline again disappears from browsers soon after."""
+    column = StoredImage.large if size == "large" else StoredImage.thumb
+    row = db.execute(select(StoredImage.content_type, column).where(StoredImage.id == image_id)).one_or_none()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Image not found.")
+    published = db.scalar(
+        select(ActivityItem.id)
+        .join(Activity, Activity.id == ActivityItem.activity_id)
+        .where(ActivityItem.image_id == image_id, Activity.is_published.is_(True))
+        .limit(1)
+    )
+    if published is not None:
+        cache = "public, max-age=86400"
+    elif user is not None:
+        cache = "private, no-store"
+    else:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Image not found.")
+    return Response(content=row[1], media_type=row[0], headers={"Cache-Control": cache})

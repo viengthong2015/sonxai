@@ -7,8 +7,9 @@ from fastapi.staticfiles import StaticFiles
 
 from . import models  # noqa: F401  (register tables)
 from .config import settings
-from .database import Base, engine
-from .routers import admin_content, admin_i18n, admin_misc, auth, public, stats
+from .database import Base, SessionLocal, engine
+from .activities import seed_categories
+from .routers import admin_activities, admin_content, admin_i18n, admin_misc, auth, public, public_activities, stats
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -19,6 +20,8 @@ CONTENT_SECURITY_POLICY = (
     "font-src 'self' data: https://fonts.gstatic.com; "
     "script-src 'self'; "
     "connect-src 'self'; "
+    # Activity videos play in YouTube's privacy-enhanced player or Facebook's video plugin.
+    "frame-src 'self' https://www.youtube-nocookie.com https://www.facebook.com; "
     # 'self': the admin's User manual shows the site's own preview in a frame; other sites still can't.
     "frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
 )
@@ -28,6 +31,8 @@ CONTENT_SECURITY_POLICY = (
 async def lifespan(_: FastAPI):
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        seed_categories(db)
     yield
 
 
@@ -77,6 +82,8 @@ app.include_router(admin_i18n.public_router)
 app.include_router(admin_i18n.router)
 app.include_router(stats.public_router)
 app.include_router(stats.router)
+app.include_router(admin_activities.router)
+app.include_router(public_activities.router)
 
 settings.upload_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")

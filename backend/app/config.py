@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     max_upload_mb: int = 5
     # Language fonts are stored in the database (they survive redeploys on hosts without a disk).
     max_font_mb: int = 10
+    # Activity photos: largest accepted upload (they are resized before storing).
+    max_photo_mb: int = 15
 
     # Visitor statistics: the school's time zone as a fixed UTC offset (Laos: +7, no DST),
     # and how long page views are kept before they are deleted.

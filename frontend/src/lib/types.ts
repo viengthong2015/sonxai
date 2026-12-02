@@ -29,7 +29,8 @@ export type BlockType =
   | 'rich_text'
   | 'image_text'
   | 'partners'
-  | 'enrollment_form';
+  | 'enrollment_form'
+  | 'activities';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type BlockData = Record<string, any>;
@@ -195,4 +196,79 @@ export interface DashboardData {
   has_changes: boolean;
   last_published_at: string | null;
   recent_applications: Application[];
+}
+
+/* ---------------------------------------------------------------- activities */
+export type ActivityLayout = 'gallery' | 'story' | 'highlight' | 'slideshow';
+
+export interface ActivityCategory {
+  id: number;
+  name: Localized;
+  color: string;
+  icon: string;
+  sort_order: number;
+}
+
+export interface StoredImageRef {
+  id: number;
+  width: number;
+  height: number;
+}
+
+export interface ActivityItem {
+  id: number;
+  kind: 'photo' | 'video';
+  sort_order: number;
+  caption: Localized;
+  alt: Localized;
+  image: StoredImageRef | null;
+  video: { provider: 'youtube' | 'facebook'; ref: string; thumb_url: string | null } | null;
+}
+
+export interface AdminActivity {
+  id: number;
+  slug: string;
+  title: Localized;
+  summary: Localized;
+  story_html: Localized;
+  activity_date: string;
+  category_id: number | null;
+  layout: ActivityLayout;
+  cover_item_id: number | null;
+  cover_image_id: number | null;
+  is_published: boolean;
+  consent_confirmed: boolean;
+  published_at: string | null;
+  updated_at: string | null;
+  photo_count: number;
+  video_count: number;
+  items?: ActivityItem[];
+}
+
+export interface ActivityCard {
+  slug: string;
+  title: Localized;
+  summary: Localized;
+  date: string;
+  category: ActivityCategory | null;
+  cover: StoredImageRef | null;
+  photo_count: number;
+  video_count: number;
+}
+
+export interface ActivityDetail extends ActivityCard {
+  story_html: Localized;
+  layout: ActivityLayout;
+  items: ActivityItem[];
+  newer: { slug: string; title: Localized } | null;
+  older: { slug: string; title: Localized } | null;
+}
+
+export interface ActivityList {
+  items: ActivityCard[];
+  page: number;
+  pages: number;
+  total: number;
+  years: number[];
+  categories: ActivityCategory[];
 }

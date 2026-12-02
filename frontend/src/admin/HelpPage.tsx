@@ -140,6 +140,47 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    id: 'activities',
+    icon: 'fa-solid fa-camera-retro',
+    title: msg('Activities and the Gallery'),
+    intro: msg('Show school events and activities with photos, videos and a story. Each activity gets its own page on the website, and the Gallery lists them all.'),
+    open: { to: '/admin/activities', label: msg('Activities') },
+    steps: [
+      {
+        heading: msg('Add an activity'),
+        items: [
+          msg('Open **Activities** and click **New activity**.'),
+          msg('Under **Details**, type the **Title**, choose the **Date** and **Category**, and write a **Summary** (one or two sentences for the card) and the **Story**.'),
+          msg('Under **Photos & videos**, drag in all the photos at once, or click to choose several. Add YouTube or Facebook videos with **Add video link**.'),
+          msg('Choose a **Layout**: **Gallery** for many photos, **Photo story** for a few photos each with its own story, **Highlight** for one key photo, or **Slideshow** for a sequence.'),
+          msg('Click **Save**. The activity is a **Draft**: visitors cannot see it yet. Use **Preview** to check it.'),
+        ],
+      },
+      {
+        heading: msg('Publish an activity'),
+        items: [
+          msg('Make sure parents agreed to the photos, then switch on **Parents agreed to these photos being published**.'),
+          msg('Set the **Status** to **Published** and click **Save**. The activity appears on the website straight away.'),
+          msg('Changes to a published activity also show as soon as you save. To work on it quietly, set it back to **Draft** first.'),
+        ],
+      },
+      {
+        heading: msg('Create the Gallery page'),
+        items: [
+          msg('Open **Menus & Pages**, click **New menu item** and name it Gallery.'),
+          msg('In the page editor, use **Add block** to add a **Page header** and an **Activities** block. Set the block to show all activities with filters.'),
+          msg('To show the latest activities on the home page, add an **Activities** block there and choose the latest 3.'),
+          msg('Click **Publish** in the top bar to show the page.'),
+        ],
+      },
+    ],
+    tips: [
+      msg('Manage the categories visitors filter by on the **Categories** tab of **Activities**.'),
+      msg('Photos are made smaller automatically, and their hidden location data is removed. Do not write children’s full names in captions.'),
+      msg('Translate activities under **Translations → Content translate**.'),
+    ],
+  },
+  {
     id: 'content',
     icon: 'fa-solid fa-pen-to-square',
     title: msg('Page content (blocks)'),
@@ -256,6 +297,7 @@ const SECTIONS: Section[] = [
         items: [
           msg('**Menu bar**: the names of the pages and links in the top menu.'),
           msg('**Header & footer**: short labels such as the school name, tagline, Dashboard button, footer name, application form title and grade names.'),
+          msg('**Activity categories**: the category names visitors use to filter the Gallery.'),
           msg('**Website text**: fixed wording on the website such as buttons, form labels and short messages.'),
           msg('**Admin panel text**: the wording of this admin panel, including this manual. It is used right away, no publishing needed.'),
         ],
@@ -267,6 +309,7 @@ const SECTIONS: Section[] = [
           msg('Or choose a page. The number next to a page shows how many texts are still missing.'),
           msg('Each block of the page (Hero banner, Statistics, Feature cards, Call to action…) has its own card with all its texts, including every card or number in it.'),
           msg('Switch on **Only untranslated** to see only what is still missing, and use **Auto-translate page** to fill a whole page at once.'),
+          msg('Activities are further down the same list: each has its title, summary, story and every photo caption.'),
         ],
       },
     ],
