@@ -112,8 +112,9 @@ export function SlideshowLayout({ activity, onOpen }: LayoutProps) {
   const start = useRef<number | null>(null);
   const items = activity.items;
   if (!items.length) return null;
-  const item = items[index];
-  const go = (d: number) => setIndex((index + d + items.length) % items.length);
+  const current = Math.min(index, items.length - 1); // never past the end if the items change
+  const item = items[current];
+  const go = (d: number) => setIndex((current + d + items.length) % items.length);
   const src = item.image ? imageUrl(item.image.id, 'large') : item.video?.thumb_url ?? null;
   return (
     <div>
@@ -125,7 +126,7 @@ export function SlideshowLayout({ activity, onOpen }: LayoutProps) {
           start.current = null;
         }}
       >
-        <button type="button" onClick={() => onOpen(index)} className="absolute inset-0 w-full h-full focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-marigold-300" aria-label={item.kind === 'video' ? ui('act_play') : ui('act_view').replace('{n}', String(index + 1))}>
+        <button type="button" onClick={() => onOpen(current)} className="absolute inset-0 w-full h-full focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-marigold-300" aria-label={item.kind === 'video' ? ui('act_play') : ui('act_view').replace('{n}', String(current + 1))}>
           {src && <img src={src} alt={t(item.alt)} className="w-full h-full object-contain" draggable={false} />}
           {item.kind === 'video' && (
             <span className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
@@ -144,7 +145,7 @@ export function SlideshowLayout({ activity, onOpen }: LayoutProps) {
           </>
         )}
         <span className="absolute bottom-3 right-3 rounded-full bg-white/90 text-ink text-sm font-bold px-3 py-0.5 tabular-nums" aria-live="polite">
-          {index + 1} / {items.length}
+          {current + 1} / {items.length}
         </span>
       </div>
       <p className="mt-4 min-h-[1.75rem] text-lg leading-relaxed text-ink-soft max-w-3xl">{t(item.caption)}</p>
@@ -158,8 +159,8 @@ export function SlideshowLayout({ activity, onOpen }: LayoutProps) {
                 type="button"
                 onClick={() => setIndex(i)}
                 aria-label={ui('act_view').replace('{n}', String(i + 1))}
-                aria-current={i === index ? 'true' : undefined}
-                className={`w-20 h-14 shrink-0 rounded-lg overflow-hidden bg-lapis-50 ${i === index ? 'ring-[3px] ring-marigold-500' : 'opacity-70 hover:opacity-100'}`}
+                aria-current={i === current ? 'true' : undefined}
+                className={`w-20 h-14 shrink-0 rounded-lg overflow-hidden bg-lapis-50 ${i === current ? 'ring-[3px] ring-marigold-500' : 'opacity-70 hover:opacity-100'}`}
               >
                 {thumb && <img src={thumb} alt="" className="w-full h-full object-cover" loading="lazy" />}
               </button>

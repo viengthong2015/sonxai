@@ -69,7 +69,9 @@ export function ActivityPage() {
       navigate(-1);
     } else navigate({ pathname: location.pathname, search: location.search }, { replace: true });
   };
-  const back = () => (location.key !== 'default' ? navigate(-1) : navigate(resolvePath('/')));
+  // Go back only within this website (React Router counts its own entries in history.state.idx);
+  // a visitor who arrived from Facebook or a shared link goes to the home page instead.
+  const back = () => (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0 ? navigate(-1) : navigate(resolvePath('/')));
 
   const locale = safeLocale(lang);
   const dateText = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${a.date}T00:00:00`));
@@ -128,7 +130,7 @@ export function ActivityPage() {
           ) : a.layout === 'highlight' ? (
             <HighlightLayout activity={a} onOpen={open} story={story} />
           ) : a.layout === 'slideshow' ? (
-            <SlideshowLayout activity={a} onOpen={open} />
+            <SlideshowLayout key={a.slug} activity={a} onOpen={open} />
           ) : (
             <GalleryLayout activity={a} onOpen={open} />
           )}

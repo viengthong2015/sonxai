@@ -868,6 +868,7 @@ export const ADMIN_CATALOG: string[] = [
   "SECRET_KEY must be set to a random string of at least 32 characters",
   "This is an iPhone HEIC photo. Save the photo as JPEG and try again.",
   "Only JPEG, PNG and WebP photos are allowed.",
+  "This photo is too large (over 50 megapixels). Make it smaller and try again.",
   "This file is not a photo we can read. Use JPEG, PNG or WebP.",
   "Not found.",
   "Missing CSRF header.",

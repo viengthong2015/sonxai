@@ -140,6 +140,25 @@ FastAPI serves the built React app from `frontend/dist`, so a single process run
 site. Put it behind HTTPS (for example nginx or Caddy). The login and form rate limiters are
 in memory, so if you run several workers, use a shared limiter (Redis or the reverse proxy).
 
+### Deploy to Railway
+
+The repository includes a `Dockerfile` (builds the website, then runs FastAPI, which serves it)
+and `railway.json` (tells Railway to use the Dockerfile and check `/api/health`).
+
+1. Push the code to GitHub.
+2. Railway → **New Project** → **Deploy from GitHub repo** → choose this repository.
+3. In the project: **+ Create** → **Database** → **PostgreSQL**.
+4. Open the web service → **Variables** and add:
+   `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (Railway fills in the database address),
+   `SECRET_KEY` (32+ random characters), `ENVIRONMENT=production`, `COOKIE_SECURE=true`,
+   `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD`.
+5. Web service → **Settings** → **Networking** → **Generate Domain** (or add your own domain).
+   Leave **Root Directory**, **Build Command** and **Start Command** empty: the Dockerfile has them.
+
+Each push to `main` redeploys. Photos of activities and language fonts are stored in the database,
+so they survive redeploys; images uploaded through the old image fields are files on disk and need
+a Railway **Volume** mounted at `/app/backend/uploads` to survive.
+
 ### Deploy to Render
 
 [`render.yaml`](render.yaml) describes the whole setup. For a new deploy, open the Render
