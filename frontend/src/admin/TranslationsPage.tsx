@@ -26,9 +26,11 @@ import { AdminText, Bar, LangColumns, TranslationTable, WebsiteText, useSaveSett
 import { useDraftSettings, useEditLanguages } from './languages';
 import { imageUrl, saveActivity, saveItem, useActivities, useActivity, useCategories, useRefreshActivities } from './activities/api';
 import { useInvalidateDraft } from './publish';
+import { useCan } from './records/permissions';
+import { RecordsLabels } from './records/TranslateLabels';
 
 type Tab = 'labels' | 'content';
-type LabelPart = 'menu' | 'site' | 'categories' | 'website' | 'admin';
+type LabelPart = 'menu' | 'site' | 'categories' | 'records' | 'website' | 'admin';
 
 /* ---------------------------------------------------------------- unsaved-changes registry */
 const DirtyCtx = createContext<(id: string, dirty: boolean) => void>(() => {});
@@ -339,40 +341,47 @@ function LabelTranslate({ code, part, setPart }: { code: string; part: LabelPart
   const settings = useDraftSettings();
   const reportWebsite = useDirtyReporter('labels-website');
   const reportAdmin = useDirtyReporter('labels-admin');
+  const reportRecords = useDirtyReporter('labels-records');
+  const can = useCan();
   const [onlyMissing, setOnlyMissing] = useState(false);
   const uiStrings = useMemo(() => (settings.data?.ui_strings as Record<string, Record<string, string>>) ?? {}, [settings.data]);
   const parts: { id: LabelPart; icon: string; label: string; text: string }[] = [
     { id: 'menu', icon: 'fa-solid fa-bars-staggered', label: at('Menu bar'), text: at('Names of the pages and links in the top menu.') },
     { id: 'site', icon: 'fa-solid fa-sliders', label: at('Header & footer'), text: at('Short labels: school name, tagline, Dashboard button, footer name, application form title and grade names. Longer texts are under Content translate.') },
     { id: 'categories', icon: 'fa-solid fa-camera-retro', label: at('Activity categories'), text: at('The category names visitors use to filter activities in the Gallery.') },
+    // Only for staff who may change Data setup: saving goes through the same endpoints.
+    ...(can('records.setup')
+      ? [{ id: 'records' as const, icon: 'fa-solid fa-address-book', label: at('Data collection'), text: at('The wording of the Records screens: person types, attributes, dropdown options, form names, section titles and help. Used right away, no publishing needed.') }]
+      : []),
     { id: 'website', icon: 'fa-solid fa-globe', label: at('Website text'), text: at('Fixed interface wording on the website: buttons, form labels and short messages.') },
     { id: 'admin', icon: 'fa-solid fa-user-shield', label: at('Admin panel text'), text: at('The wording of this admin panel, including the User manual. Used right away, no publishing needed.') },
   ];
-  const current = parts.find((p) => p.id === part)!;
+  const current = parts.find((p) => p.id === part) ?? parts[0];
   return (
     <>
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 mb-4" role="tablist" aria-label={at('Label translate')}>
+      <div className={`grid grid-cols-2 ${parts.length > 5 ? 'lg:grid-cols-6' : 'lg:grid-cols-5'} gap-2 mb-4`} role="tablist" aria-label={at('Label translate')}>
         {parts.map((p) => (
           <button
             key={p.id}
             role="tab"
-            aria-selected={part === p.id}
+            aria-selected={current.id === p.id}
             onClick={() => setPart(p.id)}
-            className={`text-left rounded-xl border px-3 py-2.5 transition ${part === p.id ? 'border-brand-600 bg-brand-50 text-brand-800 shadow-sm' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
+            className={`text-left rounded-xl border px-3 py-2.5 transition ${current.id === p.id ? 'border-brand-600 bg-brand-50 text-brand-800 shadow-sm' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
           >
             <div className="font-semibold text-sm"><i className={`${p.icon} mr-1.5`} /> {p.label}</div>
           </button>
         ))}
       </div>
       <p className="text-sm text-slate-500 mb-3">{current.text}</p>
-      {part === 'site' && (
+      {current.id === 'site' && (
         <div className="mb-3"><Toggle checked={onlyMissing} onChange={setOnlyMissing} label={<span className="text-sm text-slate-600">{at('Only untranslated')}</span>} /></div>
       )}
-      {part === 'menu' && <section className="card"><MenuLabels code={code} /></section>}
-      {part === 'site' && <SiteTexts code={code} onlyMissing={onlyMissing} kind="label" />}
-      {part === 'website' && <section className="card"><WebsiteText code={code} uiStrings={uiStrings} onDirty={reportWebsite} /></section>}
-      {part === 'categories' && <section className="card"><CategoryLabels code={code} /></section>}
-      {part === 'admin' && <section className="card"><AdminText code={code} onDirty={reportAdmin} /></section>}
+      {current.id === 'menu' && <section className="card"><MenuLabels code={code} /></section>}
+      {current.id === 'site' && <SiteTexts code={code} onlyMissing={onlyMissing} kind="label" />}
+      {current.id === 'website' && <section className="card"><WebsiteText code={code} uiStrings={uiStrings} onDirty={reportWebsite} /></section>}
+      {current.id === 'categories' && <section className="card"><CategoryLabels code={code} /></section>}
+      {current.id === 'records' && <section className="card"><RecordsLabels code={code} onDirty={reportRecords} /></section>}
+      {current.id === 'admin' && <section className="card"><AdminText code={code} onDirty={reportAdmin} /></section>}
     </>
   );
 }
@@ -752,7 +761,7 @@ export function TranslationsPage() {
   const language: Language | undefined = targets.find((t) => t.code === code);
   const tab: Tab = params.get('tab') === 'content' ? 'content' : 'labels';
   const partParam = params.get('part');
-  const part: LabelPart = partParam === 'site' || partParam === 'categories' || partParam === 'website' || partParam === 'admin' ? partParam : 'menu';
+  const part: LabelPart = partParam === 'site' || partParam === 'categories' || partParam === 'records' || partParam === 'website' || partParam === 'admin' ? partParam : 'menu';
   const pageKey = params.get('page');
   const everything = useTranslateEverything(language, progress.data);
 

@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 
 from . import models  # noqa: F401
 from .database import Base, SessionLocal, engine
+from .media_store import upgrade_schema
 from .models import Block, Menu, Publication, User
 from .config import settings
 from .security import hash_password
@@ -274,6 +275,7 @@ def main() -> int:
     args = parser.parse_args()
 
     Base.metadata.create_all(engine)
+    upgrade_schema(engine)
     with SessionLocal() as db:
         if args.reset_content:
             db.execute(Block.__table__.delete())

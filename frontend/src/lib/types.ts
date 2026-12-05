@@ -96,6 +96,8 @@ export interface User {
   is_active: boolean;
   last_login_at: string | null;
   created_at: string;
+  /** From GET /auth/me: what the admin screens may show ("*" = everything). */
+  permissions?: string[];
 }
 
 export interface Menu {

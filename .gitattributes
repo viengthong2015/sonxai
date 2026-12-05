@@ -1,0 +1,5 @@
+# Scripts and configs that run on Linux servers keep Linux line endings.
+*.sh text eol=lf
+deploy/Caddyfile text eol=lf
+deploy/*.yml text eol=lf
+deploy/.env.example text eol=lf

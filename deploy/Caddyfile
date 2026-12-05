@@ -1,0 +1,12 @@
+# HTTPS for the site. Caddy gets a free certificate for the domain as soon as its DNS points
+# at this server, and renews it by itself. SITE_DOMAIN comes from deploy/.env.
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:8000
+}
+
+# Visitors who type www. are sent to the main address.
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}

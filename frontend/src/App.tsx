@@ -24,6 +24,9 @@ const TranslationsPage = lazyNamed(() => import('./admin/TranslationsPage'), 'Tr
 const LanguagesPage = lazyNamed(() => import('./admin/LanguagesPage'), 'LanguagesPage');
 const HelpPage = lazyNamed(() => import('./admin/HelpPage'), 'HelpPage');
 const StatsPage = lazyNamed(() => import('./admin/StatsPage'), 'StatsPage');
+const RecordsSetupPage = lazyNamed(() => import('./admin/records/SetupPage'), 'SetupPage');
+const RecordsPage = lazyNamed(() => import('./admin/records/RecordsPage'), 'RecordsPage');
+const PersonPage = lazyNamed(() => import('./admin/records/PersonPage'), 'PersonPage');
 const ActivitiesPage = lazyNamed(() => import('./admin/activities/ActivitiesPage'), 'ActivitiesPage');
 const ActivityEditor = lazyNamed(() => import('./admin/activities/ActivityEditor'), 'ActivityEditor');
 
@@ -68,6 +71,9 @@ export default function App() {
               <Route path="users" element={<UsersPage />} />
               <Route path="help" element={<HelpPage />} />
               <Route path="stats" element={<StatsPage />} />
+              <Route path="records" element={<RecordsPage />} />
+              <Route path="records/persons/:id" element={<PersonPage />} />
+              <Route path="records/setup" element={<RecordsSetupPage />} />
               <Route path="activities" element={<ActivitiesPage />} />
               <Route path="activities/:id" element={<ActivityEditor />} />
               <Route path="*" element={<Navigate to="/admin" replace />} />

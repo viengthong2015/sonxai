@@ -2,14 +2,17 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import models  # noqa: F401  (register tables)
+from .records import models as records_models  # noqa: F401  (register tables)
 from .config import settings
 from .database import Base, SessionLocal, engine
+from .media_store import copy_disk_files_to_database, media_content, upgrade_schema
 from .activities import seed_categories
-from .routers import admin_activities, admin_content, admin_i18n, admin_misc, auth, public, public_activities, stats
+from .records.structure import seed_person_types
+from .routers import admin_activities, admin_content, admin_i18n, admin_misc, auth, public, public_activities, records_data, records_setup, stats
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -29,10 +32,12 @@ CONTENT_SECURITY_POLICY = (
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    settings.upload_dir.mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(engine)
+    upgrade_schema(engine)
     with SessionLocal() as db:
+        copy_disk_files_to_database(db)
         seed_categories(db)
+        seed_person_types(db)
     yield
 
 
@@ -84,9 +89,21 @@ app.include_router(stats.public_router)
 app.include_router(stats.router)
 app.include_router(admin_activities.router)
 app.include_router(public_activities.router)
+app.include_router(records_setup.router)
+app.include_router(records_data.router)
 
-settings.upload_dir.mkdir(parents=True, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
+@app.get("/uploads/{filename}", include_in_schema=False)
+def uploaded_image(filename: str):
+    """A Media library image, from the database (file names are unique, so it never changes)."""
+    with SessionLocal() as db:
+        media = media_content(db, filename)
+        if media is None:
+            raise HTTPException(404, "Not found.")
+        return Response(
+            content=media.data,
+            media_type=media.content_type,
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
 
 
 @app.get("/api/health", tags=["meta"])
@@ -103,7 +120,7 @@ if (_dist / "index.html").is_file():
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def spa(full_path: str):
-        if full_path.startswith("api/"):
+        if full_path.startswith(("api/", "uploads/")):
             raise HTTPException(404, "Not found.")
         candidate = (_dist / full_path).resolve()
         if full_path and candidate.is_file() and _dist in candidate.parents:

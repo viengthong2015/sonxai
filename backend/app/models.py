@@ -138,6 +138,9 @@ class Media(Base):
     original_name: Mapped[str] = mapped_column(String(255), default="", nullable=False)
     content_type: Mapped[str] = mapped_column(String(50), nullable=False)
     size: Mapped[int] = mapped_column(Integer, nullable=False)
+    # The image itself (see media_store.py). Empty only for files saved on disk by older versions
+    # that are not copied yet. Loaded only when the image is served.
+    data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     uploaded_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

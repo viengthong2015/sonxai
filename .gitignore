@@ -7,3 +7,6 @@ backend/uploads/*
 __pycache__/
 *.pyc
 .DS_Store
+
+# Server deployment settings (deploy/.env.example is the template)
+deploy/.env

@@ -79,9 +79,11 @@ The admin username and password are `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PA
 | **Site settings** | School name and logo, Dashboard button, footer text, contact details, social links, application form grades. |
 | **Publish** | Your edits are saved as a **draft**. Visitors only see them after you click **Publish**. The publish dialog lists what changed. **Preview draft** shows the unpublished site. |
 | **Publish & history** | Every publish is kept as a version. **Restore** loads an old version into the draft; publish it to roll back the live site. |
-| **Translations** | Translate from English into the language chosen in **Translate into**. **Label translate**: interface wording (menu names, buttons, form labels, short header/footer labels such as the school name, and the admin panel text). **Content translate**: descriptions and page text (every block of every page, plus footer text, address and search-engine descriptions). Translations apply everywhere; anything not translated shows in English. |
+| **Translations** | Translate from English into the language chosen in **Translate into**. **Label translate**: interface wording (menu names, buttons, form labels, short header/footer labels such as the school name, the Records field and form wording, and the admin panel text). **Content translate**: descriptions and page text (every block of every page, plus footer text, address and search-engine descriptions). Translations apply everywhere; anything not translated shows in English. |
 | **Languages** | Only adds or removes languages (e.g. Hmong `hmn`, White Hmong `mww`, Khmer `km`), shows or hides them on the website and orders the language switch. Each language can have its own **font** (WOFF2/WOFF/TTF/OTF, up to 10 MB, stored in the database so it survives redeploys); it is applied automatically wherever that language is shown, on the website and in the admin panel. No translating happens here. |
 | **Applications** | Admission requests from the "Apply now" pop-up and the Application form block. Set a status and keep internal notes. |
+| **Records** | Individual information about students and teachers (one record per person, by **person type**). Search by name or ID, filter by dropdown values, open a person to see and edit their profile, fill in **forms** (once per person, or many dated entries such as health checks), see who changed what (**History**), archive and restore, delete permanently only after archiving, and **Export CSV** (opens in Excel, Lao text intact). Two people editing the same record at once cannot overwrite each other: the second is asked to reload. Today every administrator may do all of this; each action already checks a permission (`records.view`, `records.create`, `records.edit`, `records.delete`, `records.setup` in `backend/app/records/permissions.py`), ready for role management later. |
+| **Data setup** | Decide what is collected, with no database changes: **Attributes** (fields with a type: text, long text, whole number, number, date, email, phone, yes/no, dropdown, multi-choice, plus limits such as max length or no future dates), **Option sets** (the choices of dropdowns; options in use are turned off, not removed), **Person types** (student, teacher, … and which attributes make up their profile: required, unique such as Student ID, shown in the list, searchable, used as the name) and **Forms** (sections of attributes, required fields, help text, once or many times). Translate all of this wording under **Translations → Label translate → Data collection**. |
 | **Administrators** | Add or disable admin accounts and reset their passwords. |
 
 Images are uploaded from any image field (Upload / Library). Allowed formats are PNG, JPEG,
@@ -155,9 +157,8 @@ and `railway.json` (tells Railway to use the Dockerfile and check `/api/health`)
 5. Web service → **Settings** → **Networking** → **Generate Domain** (or add your own domain).
    Leave **Root Directory**, **Build Command** and **Start Command** empty: the Dockerfile has them.
 
-Each push to `main` redeploys. Photos of activities and language fonts are stored in the database,
-so they survive redeploys; images uploaded through the old image fields are files on disk and need
-a Railway **Volume** mounted at `/app/backend/uploads` to survive.
+Each push to `main` redeploys. Uploaded images, activity photos and language fonts are stored in
+the database, so they survive redeploys; no volume is needed.
 
 ### Deploy to Render
 
@@ -180,10 +181,47 @@ used as-is), `SECRET_KEY` (32+ random characters), `ENVIRONMENT=production`, `CO
 Do not use the development command (`--reload --port 8000`) on Render: it listens only on
 `127.0.0.1`, so Render finds no open port and the deploy times out.
 
-Uploaded images live in `backend/uploads/`, which Render wipes on every deploy unless you attach
-a Persistent Disk mounted at `/opt/render/project/src/backend/uploads` (paid plans).
+Uploaded images are stored in the database, so no Persistent Disk is needed.
+
+### Deploy to DigitalOcean App Platform
+
+App Platform builds the same `Dockerfile`. Pick the **Singapore** region for both parts (closest to Laos).
+
+1. **Database:** Databases → **Create Database** → PostgreSQL, Singapore. (Copying an existing site:
+   restore its `pg_dump` into this database *before* step 2, so the first start finds your content.)
+2. **App:** Apps → **Create App** → GitHub → this repository, branch `main`, **Autodeploy** on.
+   App Platform detects the Dockerfile. Edit the web service: **HTTP port** `8080` (the Dockerfile
+   listens on `$PORT`), **Health check** HTTP path `/api/health`, size 1 GB RAM. Leave the run command empty.
+3. **Attach the database** (Add resource → Database → the cluster from step 1).
+4. **Environment variables** of the web service: `DATABASE_URL` = `${<database name>.DATABASE_URL}`
+   (used as-is: `postgresql://…?sslmode=require` works), `SECRET_KEY` (32+ random characters,
+   *Encrypt*), `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `INITIAL_ADMIN_USERNAME`,
+   `INITIAL_ADMIN_PASSWORD` (*Encrypt*; used only when the database has no administrators).
+5. **Domain:** Settings → Domains → add `sonxay.edu.la` (and `www.sonxay.edu.la`). Either let
+   DigitalOcean manage the domain (point the domain's nameservers to `ns1/ns2/ns3.digitalocean.com`)
+   or add the CNAME record App Platform shows at your current DNS provider (the bare domain needs a
+   provider with CNAME flattening/ALIAS). HTTPS certificates are automatic.
+
+Older versions saved uploaded images in `backend/uploads/`; on startup such files are copied into the
+database (`app/media_store.py`), so deploy this version on the old host before dumping its database.
+
+### Deploy to your own server (Vultr, DigitalOcean Droplet, any VPS)
+
+[`deploy/`](deploy/) runs the whole site with Docker on one Linux server: PostgreSQL, the app
+(this `Dockerfile`) and Caddy, which serves HTTPS and renews the certificate by itself.
+
+```sh
+curl -fsSL https://get.docker.com | sh                     # once: install Docker
+git clone https://github.com/viengthong2015/sonxai.git /root/sonxai
+cd /root/sonxai/deploy && cp .env.example .env && nano .env   # domain, passwords
+docker compose up -d --build                               # start (first build takes a few minutes)
+```
+
+Point the domain's A records (`@` and `www`) at the server; HTTPS starts by itself. Open ports
+80 and 443 in the firewall. Later: `sh deploy/update.sh` puts the latest `main` live, and
+`sh deploy/backup.sh` (run nightly from cron) keeps 14 days of database backups in `/root/backups`.
 
 Useful commands:
 
 - `python -m app.seed --reset-content`: wipe menus, blocks and settings and re-seed the original content.
-- Back up the database with `pg_dump sonxai1` and the `backend/uploads/` folder.
+- Back up the database with `pg_dump sonxai1` (images and fonts are inside it).

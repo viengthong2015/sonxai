@@ -76,6 +76,12 @@ class UserOut(ORMModel):
     created_at: datetime
 
 
+class MeOut(UserOut):
+    """The signed-in user plus what the admin screens may show them ("*" = everything)."""
+
+    permissions: list[str] = Field(default_factory=list)
+
+
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.\-]+$")
     full_name: str = Field(default="", max_length=120)

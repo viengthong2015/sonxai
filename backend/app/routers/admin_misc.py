@@ -241,10 +241,10 @@ async def upload_media(
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Only PNG, JPEG, GIF and WebP images are allowed.")
     ctype, ext = detected
     filename = f"{uuid.uuid4().hex}{ext}"
-    settings.upload_dir.mkdir(parents=True, exist_ok=True)
-    (settings.upload_dir / filename).write_bytes(content)
+    # Stored in the database, not on disk: hosts like App Platform wipe the disk on every deploy.
     media = Media(
         filename=filename,
+        data=content,
         original_name=(file.filename or "")[:255],
         content_type=ctype,
         size=len(content),
@@ -261,7 +261,7 @@ def delete_media(media_id: int, db: Session = Depends(get_db)):
     media = db.get(Media, media_id)
     if media is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "File not found.")
-    path = settings.upload_dir / media.filename
+    path = settings.upload_dir / media.filename  # a copy saved on disk by an older version
     db.delete(media)
     db.commit()
     path.unlink(missing_ok=True)

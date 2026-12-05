@@ -76,6 +76,94 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    id: 'records',
+    icon: 'fa-solid fa-address-book',
+    title: msg('Records: students and teachers'),
+    intro: msg('Keep individual information about students and teachers. The fields come from Data setup, so this screen always matches what the school decided to collect.'),
+    open: { to: '/admin/records', label: msg('Records') },
+    steps: [
+      {
+        heading: msg('Find and add people'),
+        items: [
+          msg('Open **Records** and choose Student or Teacher at the top.'),
+          msg('Type in **Search name or ID…** or use the filters. Switch on **Show archived** to see archived records.'),
+          msg('Click __New student__ (or __New teacher__), fill in the profile and click **Save**. A message under a field explains what to fix, for example a Student ID that is already used.'),
+          msg('**Export CSV** downloads a file for Excel: **Profiles** (one row per person) or one of the forms (one row per form entry).'),
+        ],
+      },
+      {
+        heading: msg('A person’s page'),
+        items: [
+          msg('Click a name to open the person. Use **Edit** on the profile to change it, then **Save**.'),
+          msg('Each form has its own panel: **Fill in** for a form filled in once, **Add entry** for forms filled in many times (each with a date). Click an entry to change it.'),
+          msg('**History** shows who changed what and when.'),
+          msg('If someone else saved the same record a moment before you, you see a message: click **Reload** and make your change again.'),
+          msg('Closing a form you have typed in (Cancel, ✕, Esc or a click outside) asks first, so nothing is lost by accident.'),
+        ],
+      },
+      {
+        heading: msg('Archive and delete'),
+        items: [
+          msg('**Archive** hides a record from the list (for example a student who left). **Restore** brings it back.'),
+          msg('Only an archived record can be deleted: **Delete permanently** removes all of the person’s information and form entries.'),
+        ],
+      },
+    ],
+    tips: [
+      msg('These records hold personal information about children. Only give administrator access to staff who need it, and do not copy records to personal phones or chat groups.'),
+    ],
+  },
+  {
+    id: 'records-setup',
+    icon: 'fa-solid fa-diagram-project',
+    title: msg('Data setup: what information is collected'),
+    intro: msg('Before staff can keep records about students and teachers, decide which pieces of information exist (attributes), the lists people choose from (option sets), and the forms.'),
+    open: { to: '/admin/records/setup', label: msg('Data setup') },
+    steps: [
+      {
+        heading: msg('Attributes'),
+        items: [
+          msg('Open **Data setup** → **Attributes** and click **New attribute**.'),
+          msg('Type the **Name** (for example Date of birth). The **Code** is filled in for you; it is used in exports.'),
+          msg('Choose the **Type**: text, long text, whole number, number, date, email, phone number, yes/no, a dropdown or a choice list. Set its rules, such as the largest value or "not in the future".'),
+          msg('The **Preview** shows exactly the input staff will see. Click **Save**.'),
+          msg('Once records hold values, an attribute’s code and type are fixed. Use **Archive** to hide one that is no longer needed: it disappears from the forms, but the values people already have are kept and still shown on their profile. **Restore** brings it back where it was.'),
+        ],
+      },
+      {
+        heading: msg('Option sets (dropdown lists)'),
+        items: [
+          msg('Open **Option sets** and click **New option set**, for example Grades.'),
+          msg('Use **Add option** for each choice. Change the order with **Move up** and **Move down**.'),
+          msg('An option that records already use cannot be removed: switch off **Active** instead.'),
+          msg('Then create an attribute of type dropdown or choice list and choose this option set.'),
+        ],
+      },
+      {
+        heading: msg('Person types and their profile'),
+        items: [
+          msg('Open **Person types**. Student and Teacher are already there; add others with **New person type**.'),
+          msg('Choose a type and build its profile with **Add attribute**: the information every person of that type has.'),
+          msg('Switch on **Required** for information that must be filled in, **Unique** for IDs that may not repeat, **Show in list** and **Searchable** for the Records list, and **Title** for the name (for example first and last name).'),
+          msg('**Unique** can be switched on later too: if two records already share a value, you are told so; change one of them first.'),
+          msg('Change the order with **Move up** and **Move down**, check the **Preview**, then click **Save profile**.'),
+        ],
+      },
+      {
+        heading: msg('Forms'),
+        items: [
+          msg('Open **Forms** and click **New form**. Type the **Form name**, choose who it is **For**, and whether it is filled in **Once per person** (Registration) or **Many times (dated)** (Health check).'),
+          msg('Add sections with **Add section** and fields with **Add field…**. Mark fields **Required** and add **Help text** where useful.'),
+          msg('The **Preview** shows the form exactly as staff will fill it in. Click **Save form**.'),
+          msg('A form that already has entries cannot be deleted: switch off **Form is on (staff can add entries)** instead.'),
+        ],
+      },
+    ],
+    tips: [
+      msg('Write names in English here. Translate them under **Translations → Label translate**.'),
+    ],
+  },
+  {
     id: 'menu',
     icon: 'fa-solid fa-bars-staggered',
     title: msg('Menu bar (top navigation)'),
@@ -298,6 +386,7 @@ const SECTIONS: Section[] = [
           msg('**Menu bar**: the names of the pages and links in the top menu.'),
           msg('**Header & footer**: short labels such as the school name, tagline, Dashboard button, footer name, application form title and grade names.'),
           msg('**Activity categories**: the category names visitors use to filter the Gallery.'),
+          msg('**Data collection**: the wording of the Records screens: person types, attributes, dropdown options, form names, section titles and help. Shown only to staff who may change Data setup, and used right away.'),
           msg('**Website text**: fixed wording on the website such as buttons, form labels and short messages.'),
           msg('**Admin panel text**: the wording of this admin panel, including this manual. It is used right away, no publishing needed.'),
         ],

@@ -10,6 +10,7 @@ import { LanguageFonts } from '../lib/fonts';
 import { AdminLangPicker, msg, useAdminI18n, useAT } from './i18n';
 import { useEditLanguages } from './languages';
 import { PublishButton } from './publish';
+import { useCan, type RecordAction } from './records/permissions';
 
 const NAV = [
   { to: '/admin', label: msg('Dashboard'), icon: 'fa-solid fa-gauge', end: true },
@@ -17,10 +18,12 @@ const NAV = [
   { to: '/admin/menus', label: msg('Menus & Pages'), icon: 'fa-solid fa-bars-staggered' },
   { to: '/admin/activities', label: msg('Activities'), icon: 'fa-solid fa-camera-retro' },
   { to: '/admin/applications', label: msg('Applications'), icon: 'fa-solid fa-inbox' },
+  { to: '/admin/records', label: msg('Records'), icon: 'fa-solid fa-address-book', need: 'records.view' as RecordAction },
   { to: '/admin/settings', label: msg('Site settings'), icon: 'fa-solid fa-sliders' },
   { to: '/admin/translations', label: msg('Translations'), icon: 'fa-solid fa-language' },
   { to: '/admin/languages', label: msg('Languages'), icon: 'fa-solid fa-earth-asia' },
   { to: '/admin/publish', label: msg('Publish & history'), icon: 'fa-solid fa-clock-rotate-left' },
+  { to: '/admin/records/setup', label: msg('Data setup'), icon: 'fa-solid fa-diagram-project', need: 'records.setup' as RecordAction },
   { to: '/admin/users', label: msg('Administrators'), icon: 'fa-solid fa-user-shield' },
   { to: '/admin/help', label: msg('User manual'), icon: 'fa-solid fa-book-open' },
 ];
@@ -136,6 +139,7 @@ function savedSidebarHidden() {
 }
 
 export function AdminLayout() {
+  const can = useCan();
   const { lang: adminLang } = useAdminI18n();
   const editLanguages = useEditLanguages();
   const me = useMe();
@@ -178,7 +182,7 @@ export function AdminLayout() {
             </div>
           </div>
           <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-            {NAV.map((n) => (
+            {NAV.filter((n) => !('need' in n) || !n.need || can(n.need)).map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}

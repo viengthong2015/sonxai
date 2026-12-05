@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..deps import get_current_user
 from ..models import User
-from ..schemas import ChangePasswordIn, LoginIn, UserOut
+from ..records.permissions import user_permissions
+from ..schemas import ChangePasswordIn, LoginIn, MeOut, UserOut
 from ..security import (
     DUMMY_HASH,
     clear_auth_cookie,
@@ -21,7 +22,7 @@ from ..security import (
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-@router.post("/login", response_model=UserOut)
+@router.post("/login", response_model=MeOut)
 def login(payload: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     key = f"login:{client_ip(request)}"
     if login_limiter.is_limited(key):
@@ -42,7 +43,7 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
     user.last_login_at = datetime.now(timezone.utc)
     db.commit()
     set_auth_cookie(response, user)
-    return user
+    return me_out(user)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -52,12 +53,17 @@ def logout():
     return response
 
 
-@router.get("/me", response_model=UserOut)
+def me_out(user: User) -> MeOut:
+    """The signed-in user with what they may do; the admin screens show or hide actions from it."""
+    return MeOut(**UserOut.model_validate(user).model_dump(), permissions=user_permissions(user))
+
+
+@router.get("/me", response_model=MeOut)
 def me(user: User = Depends(get_current_user)):
-    return user
+    return me_out(user)
 
 
-@router.post("/change-password", response_model=UserOut)
+@router.post("/change-password", response_model=MeOut)
 def change_password(
     payload: ChangePasswordIn,
     response: Response,
@@ -70,4 +76,4 @@ def change_password(
     user.token_version += 1  # signs out every other session
     db.commit()
     set_auth_cookie(response, user)
-    return user
+    return me_out(user)
