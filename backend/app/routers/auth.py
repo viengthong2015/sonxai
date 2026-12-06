@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..deps import get_current_user
 from ..models import User
-from ..records.permissions import user_permissions
-from ..schemas import ChangePasswordIn, LoginIn, MeOut, UserOut
+from ..access import permission_list
+from ..schemas import ChangePasswordIn, LanguageIn, LoginIn, MeOut, UserOut
 from ..security import (
     DUMMY_HASH,
     clear_auth_cookie,
@@ -55,11 +55,19 @@ def logout():
 
 def me_out(user: User) -> MeOut:
     """The signed-in user with what they may do; the admin screens show or hide actions from it."""
-    return MeOut(**UserOut.model_validate(user).model_dump(), permissions=user_permissions(user))
+    return MeOut(**UserOut.model_validate(user).model_dump(), permissions=permission_list(user))
 
 
 @router.get("/me", response_model=MeOut)
 def me(user: User = Depends(get_current_user)):
+    return me_out(user)
+
+
+@router.put("/me/language", response_model=MeOut)
+def set_my_language(payload: LanguageIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The admin panel language the user chose; applied again whenever they sign in."""
+    user.language = payload.language
+    db.commit()
     return me_out(user)
 
 

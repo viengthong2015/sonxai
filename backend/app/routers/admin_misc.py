@@ -1,26 +1,22 @@
-"""Admin endpoints for dashboard, site settings, applications, users and media."""
+"""Admin endpoints for dashboard, site settings, applications, media and fonts.
 
+Every endpoint checks the signed-in user's permissions (access.py). Users & Roles: admin_users.py.
+"""
+
+import copy
 import uuid
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from ..access import CONTENT_EDITING, ensure_any, has_permission, language_codes, require, only_translations_differ
 from ..config import settings
 from ..database import get_db
 from ..deps import get_current_user
 from ..models import Application, Block, LanguageFont, Media, Menu, User
 from ..sanitize import ContentError, sanitize_content
-from ..schemas import (
-    ApplicationList,
-    ApplicationOut,
-    ApplicationUpdate,
-    MediaOut,
-    UserCreate,
-    UserOut,
-    UserUpdate,
-)
-from ..security import hash_password
+from ..schemas import ApplicationList, ApplicationOut, ApplicationUpdate, MediaOut
 from ..services import build_snapshot, diff_snapshots, effective_settings, get_settings_row, latest_publication
 from ..translations import LanguageError, normalize_languages, translation_progress
 
@@ -29,45 +25,83 @@ router = APIRouter(prefix="/api/admin", tags=["admin: site"], dependencies=[Depe
 
 # ---------------------------------------------------------------- dashboard
 @router.get("/dashboard")
-def dashboard(db: Session = Depends(get_db)):
+def dashboard(user: User = Depends(require("dashboard.view")), db: Session = Depends(get_db)):
     live = latest_publication(db)
     diff = diff_snapshots(live.snapshot if live else None, build_snapshot(db))
-    return {
+    out = {
         "menus": db.scalar(select(func.count(Menu.id))) or 0,
         "pages": db.scalar(select(func.count(Menu.id)).where(Menu.menu_type == "page")) or 0,
         "blocks": db.scalar(select(func.count(Block.id))) or 0,
-        "applications_new": db.scalar(select(func.count(Application.id)).where(Application.status == "new")) or 0,
-        "applications_total": db.scalar(select(func.count(Application.id))) or 0,
+        # Applications hold parents' names and phone numbers: only for those who may see them.
+        "applications_new": None,
+        "applications_total": None,
         "has_changes": diff["has_changes"],
         "last_published_at": live.published_at if live else None,
-        "recent_applications": [
+        "recent_applications": [],
+    }
+    if has_permission(user, "applications.view"):
+        out["applications_new"] = db.scalar(select(func.count(Application.id)).where(Application.status == "new")) or 0
+        out["applications_total"] = db.scalar(select(func.count(Application.id))) or 0
+        out["recent_applications"] = [
             ApplicationOut.model_validate(a)
             for a in db.scalars(select(Application).order_by(Application.id.desc()).limit(5))
-        ],
-    }
+        ]
+    return out
 
 
 # ---------------------------------------------------------------- settings
 @router.get("/settings")
 def get_site_settings(db: Session = Depends(get_db)):
+    """Every signed-in user may read the settings: most screens need the languages and names."""
     row = get_settings_row(db)
     db.commit()
     return effective_settings(row.data)
 
 
+def _check_settings_change(user: User, old: dict, new: dict) -> None:
+    """The settings hold three parts with their own permissions: the language list (Languages),
+    the interface translations (Translations → Website text) and everything else (Site settings),
+    whose translations may also be saved by translators."""
+    for key in old.keys() | new.keys():
+        before, after = old.get(key), new.get(key)
+        if before == after:
+            continue
+        if key == "languages":
+            ensure_any(user, "languages.edit")
+        elif key == "ui_strings":
+            # Removing a language drops its interface translations: part of removing it.
+            kept = {code: v for code, v in (before or {}).items() if code in language_codes(new)}
+            if not (after == kept and has_permission(user, "languages.edit")):
+                ensure_any(user, "translations.edit")
+        elif not has_permission(user, "settings.edit"):
+            if not (has_permission(user, "translations.edit") and only_translations_differ(before, after, language_codes(new))):
+                ensure_any(user, "settings.edit")
+
+
+def _comparable(stored: dict | None) -> dict:
+    """The stored settings as a save would leave them (defaults filled in, languages completed),
+    so that only real changes are checked."""
+    current = effective_settings(copy.deepcopy(stored))
+    try:
+        return effective_settings(normalize_languages(sanitize_content(current)))
+    except (ContentError, LanguageError):
+        return current
+
+
 @router.put("/settings")
-def update_site_settings(data: dict = Body(...), db: Session = Depends(get_db)):
+def update_site_settings(data: dict = Body(...), user: User = Depends(require("settings.edit", "translations.edit", "languages.edit")), db: Session = Depends(get_db)):
     try:
         clean = normalize_languages(sanitize_content(data))
     except (ContentError, LanguageError) as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from e
     row = get_settings_row(db)
+    _check_settings_change(user, _comparable(row.data), _comparable(clean))
     row.data = clean
     db.commit()
     return effective_settings(row.data)
 
 
-@router.get("/translations/progress")
+@router.get("/translations/progress", dependencies=[Depends(require("translations.view"))])
 def get_translation_progress(db: Session = Depends(get_db)):
     """How much of the draft content is translated from English, per language and per page."""
     snapshot = build_snapshot(db)
@@ -83,7 +117,7 @@ def _get_application(db: Session, app_id: int) -> Application:
     return app
 
 
-@router.get("/applications", response_model=ApplicationList)
+@router.get("/applications", response_model=ApplicationList, dependencies=[Depends(require("applications.view"))])
 def list_applications(
     status_filter: str | None = Query(default=None, alias="status"),
     q: str | None = Query(default=None, max_length=100),
@@ -108,7 +142,7 @@ def list_applications(
     return {"items": items, "total": total}
 
 
-@router.patch("/applications/{app_id}", response_model=ApplicationOut)
+@router.patch("/applications/{app_id}", response_model=ApplicationOut, dependencies=[Depends(require("applications.edit"))])
 def update_application(app_id: int, payload: ApplicationUpdate, db: Session = Depends(get_db)):
     app = _get_application(db, app_id)
     if payload.status is not None:
@@ -120,75 +154,9 @@ def update_application(app_id: int, payload: ApplicationUpdate, db: Session = De
     return app
 
 
-@router.delete("/applications/{app_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/applications/{app_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require("applications.delete"))])
 def delete_application(app_id: int, db: Session = Depends(get_db)):
     db.delete(_get_application(db, app_id))
-    db.commit()
-
-
-# ---------------------------------------------------------------- users
-def _get_user(db: Session, user_id: int) -> User:
-    user = db.get(User, user_id)
-    if user is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found.")
-    return user
-
-
-@router.get("/users", response_model=list[UserOut])
-def list_users(db: Session = Depends(get_db)):
-    return db.scalars(select(User).order_by(User.id)).all()
-
-
-@router.post("/users", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-def create_user(payload: UserCreate, db: Session = Depends(get_db)):
-    exists = db.scalar(select(User.id).where(func.lower(User.username) == payload.username.lower()))
-    if exists:
-        raise HTTPException(status.HTTP_409_CONFLICT, "That username is already taken.")
-    user = User(
-        username=payload.username,
-        full_name=payload.full_name.strip(),
-        password_hash=hash_password(payload.password),
-    )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-    return user
-
-
-@router.put("/users/{user_id}", response_model=UserOut)
-def update_user(
-    user_id: int,
-    payload: UserUpdate,
-    current: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    user = _get_user(db, user_id)
-    if payload.full_name is not None:
-        user.full_name = payload.full_name.strip()
-    if payload.is_active is not None:
-        if user.id == current.id and not payload.is_active:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "You cannot deactivate your own account.")
-        if user.is_active and not payload.is_active:
-            user.token_version += 1
-        user.is_active = payload.is_active
-    if payload.password:
-        if user.id == current.id:
-            raise HTTPException(
-                status.HTTP_400_BAD_REQUEST, "Use 'Change password' to change your own password."
-            )
-        user.password_hash = hash_password(payload.password)
-        user.token_version += 1
-    db.commit()
-    db.refresh(user)
-    return user
-
-
-@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_user(user_id: int, current: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    user = _get_user(db, user_id)
-    if user.id == current.id:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "You cannot delete your own account.")
-    db.delete(user)
     db.commit()
 
 
@@ -221,7 +189,8 @@ def _media_out(m: Media) -> MediaOut:
     )
 
 
-@router.get("/media", response_model=list[MediaOut])
+# The Media library: for everyone who may add or change pages, activities or site settings.
+@router.get("/media", response_model=list[MediaOut], dependencies=[Depends(require(*CONTENT_EDITING))])
 def list_media(db: Session = Depends(get_db)):
     return [_media_out(m) for m in db.scalars(select(Media).order_by(Media.id.desc()).limit(200))]
 
@@ -229,7 +198,7 @@ def list_media(db: Session = Depends(get_db)):
 @router.post("/media", response_model=MediaOut, status_code=status.HTTP_201_CREATED)
 async def upload_media(
     file: UploadFile = File(...),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require(*CONTENT_EDITING)),
     db: Session = Depends(get_db),
 ):
     max_bytes = settings.max_upload_mb * 1024 * 1024
@@ -256,7 +225,7 @@ async def upload_media(
     return _media_out(media)
 
 
-@router.delete("/media/{media_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/media/{media_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require(*CONTENT_EDITING))])
 def delete_media(media_id: int, db: Session = Depends(get_db)):
     media = db.get(Media, media_id)
     if media is None:
@@ -284,7 +253,7 @@ def _detect_font(head: bytes) -> tuple[str, str] | None:
 @router.post("/fonts", status_code=status.HTTP_201_CREATED)
 async def upload_font(
     file: UploadFile = File(...),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require("languages.edit")),
     db: Session = Depends(get_db),
 ):
     max_bytes = settings.max_font_mb * 1024 * 1024

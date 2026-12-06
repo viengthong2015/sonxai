@@ -13,11 +13,13 @@ import { useToast } from '../../lib/toast';
 import type { Localized } from '../../lib/types';
 import { ErrorBlock, LoadingBlock } from '../components/ui';
 import { useAT } from '../i18n';
+import { useCan } from '../permissions';
 import { TranslationTable, type Row } from '../languageTools';
 import { R, useAttributes, useDatasets, useOptionSets, usePersonTypes, useRefreshRecords, type Dataset, type PersonType, type RecAttribute, type RecOptionSet } from './api';
 
 export function RecordsLabels({ code, onDirty }: { code: string; onDirty?: (dirty: boolean) => void }) {
   const at = useAT();
+  const can = useCan();
   const toast = useToast();
   const refresh = useRefreshRecords();
   const types = usePersonTypes();
@@ -133,6 +135,8 @@ export function RecordsLabels({ code, onDirty }: { code: string; onDirty?: (dirt
       savedMessage={at('The field names, dropdown options, form names and help text that staff see under Records.')}
       onSave={(next) => save.mutate(next)}
       onDirty={onDirty}
+      // Saved through Data setup, so it needs that permission (not translations.edit).
+      canSave={can('records.setup')}
     />
   );
 }

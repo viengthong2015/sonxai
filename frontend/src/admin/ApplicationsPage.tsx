@@ -5,6 +5,7 @@ import { useToast } from '../lib/toast';
 import type { Application, ApplicationStatus } from '../lib/types';
 import { EmptyState, ErrorBlock, LoadingBlock, Modal, PageTitle, Spinner, useConfirm, useDates } from './components/ui';
 import { msg, useAT } from './i18n';
+import { useCan } from './permissions';
 
 export const STATUS_META: Record<ApplicationStatus, { label: string; cls: string }> = {
   new: { label: msg('New'), cls: 'bg-amber-100 text-amber-800' },
@@ -16,6 +17,7 @@ const STATUSES = Object.keys(STATUS_META) as ApplicationStatus[];
 const PAGE = 25;
 
 function DetailModal({ app, onClose }: { app: Application | null; onClose: () => void }) {
+  const can = useCan();
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
@@ -61,18 +63,22 @@ function DetailModal({ app, onClose }: { app: Application | null; onClose: () =>
       title={at('Application details')}
       footer={
         <>
-          <button
-            className="btn-ghost text-rose-600 mr-auto"
-            onClick={async () => {
-              if (await confirm({ title: at('Delete this application?'), message: at('This cannot be undone.'), confirmLabel: at('Delete'), danger: true })) remove.mutate();
-            }}
-          >
-            <i className="fa-solid fa-trash" /> {at('Delete')}
-          </button>
+          {can('applications.delete') && (
+            <button
+              className="btn-ghost text-rose-600 mr-auto"
+              onClick={async () => {
+                if (await confirm({ title: at('Delete this application?'), message: at('This cannot be undone.'), confirmLabel: at('Delete'), danger: true })) remove.mutate();
+              }}
+            >
+              <i className="fa-solid fa-trash" /> {at('Delete')}
+            </button>
+          )}
           <button className="btn-secondary" onClick={onClose}>{at('Close')}</button>
-          <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>
-            {save.isPending && <Spinner className="w-4 h-4" />} {at('Save')}
-          </button>
+          {can('applications.edit') && (
+            <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>
+              {save.isPending && <Spinner className="w-4 h-4" />} {at('Save')}
+            </button>
+          )}
         </>
       }
     >

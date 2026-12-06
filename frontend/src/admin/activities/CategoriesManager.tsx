@@ -9,6 +9,7 @@ import type { ActivityCategory } from '../../lib/types';
 import { IconPicker } from '../components/IconPicker';
 import { ErrorBlock, LoadingBlock, Modal, Spinner, useConfirm } from '../components/ui';
 import { useAT } from '../i18n';
+import { useCan } from '../permissions';
 import { useCategories, useRefreshActivities } from './api';
 
 type Draft = { id?: number; name: string; color: string; icon: string; nameAll: ActivityCategory['name'] };
@@ -75,6 +76,7 @@ function CategoryModal({ editing, onClose }: { editing: Draft | null; onClose: (
 
 export function CategoriesManager() {
   const at = useAT();
+  const can = useCan();
   const toast = useToast();
   const confirm = useConfirm();
   const qc = useQueryClient();
@@ -110,9 +112,9 @@ export function CategoriesManager() {
     <section className="card">
       <div className="px-4 py-3 flex items-center gap-3 border-b border-slate-100">
         <p className="flex-1 text-sm text-slate-500">{at('Visitors filter activities by these categories. The colour is used on the activity cards.')}</p>
-        <button className="btn-primary !py-1.5" onClick={() => setEditing({ name: '', color: 'brand', icon: 'fa-solid fa-star', nameAll: {} })}>
+        {can('activities.create') && <button className="btn-primary !py-1.5" onClick={() => setEditing({ name: '', color: 'brand', icon: 'fa-solid fa-star', nameAll: {} })}>
           <i className="fa-solid fa-plus" /> {at('New category')}
-        </button>
+        </button>}
       </div>
       <ul className="divide-y divide-slate-100">
         {list.map((c, i) => (
@@ -120,10 +122,14 @@ export function CategoriesManager() {
             <span className={`w-1.5 h-8 rounded-full ${spineClass(c.color)}`} aria-hidden="true" />
             <i className={`${c.icon} w-5 text-center text-slate-500`} aria-hidden="true" />
             <span className="flex-1 font-semibold text-slate-800">{pickLocalized(c.name, SOURCE_LANG)}</span>
-            <button className="icon-btn" disabled={i === 0 || reorder.isPending} onClick={() => move(i, -1)} aria-label={at('Move up')}><i className="fa-solid fa-arrow-up text-xs" /></button>
-            <button className="icon-btn" disabled={i === list.length - 1 || reorder.isPending} onClick={() => move(i, 1)} aria-label={at('Move down')}><i className="fa-solid fa-arrow-down text-xs" /></button>
-            <button className="icon-btn" aria-label={at('Edit')} onClick={() => setEditing({ id: c.id, name: c.name[SOURCE_LANG] ?? '', color: c.color, icon: c.icon, nameAll: c.name })}><i className="fa-solid fa-pen" /></button>
-            <button
+            {can('activities.edit') && (
+              <>
+                <button className="icon-btn" disabled={i === 0 || reorder.isPending} onClick={() => move(i, -1)} aria-label={at('Move up')}><i className="fa-solid fa-arrow-up text-xs" /></button>
+                <button className="icon-btn" disabled={i === list.length - 1 || reorder.isPending} onClick={() => move(i, 1)} aria-label={at('Move down')}><i className="fa-solid fa-arrow-down text-xs" /></button>
+                <button className="icon-btn" aria-label={at('Edit')} onClick={() => setEditing({ id: c.id, name: c.name[SOURCE_LANG] ?? '', color: c.color, icon: c.icon, nameAll: c.name })}><i className="fa-solid fa-pen" /></button>
+              </>
+            )}
+            {can('activities.delete') && <button
               className="icon-btn hover:!text-rose-600"
               aria-label={at('Delete')}
               onClick={async () => {
@@ -137,7 +143,7 @@ export function CategoriesManager() {
               }}
             >
               <i className="fa-solid fa-trash" />
-            </button>
+            </button>}
           </li>
         ))}
       </ul>

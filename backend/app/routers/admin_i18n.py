@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..access import CONTENT_EDITING, require
 from ..deps import get_current_user
 from ..models import AdminTranslation, User
 from ..schemas import LANG_CODE_RE, SOURCE_LANG
@@ -43,7 +44,7 @@ def admin_strings(lang: str, db: Session = Depends(get_db)):
     return row.strings if row else {}
 
 
-@router.put("/admin-ui/strings/{lang}")
+@router.put("/admin-ui/strings/{lang}", dependencies=[Depends(require("translations.edit"))])
 def save_admin_strings(lang: str, strings: dict = Body(...), db: Session = Depends(get_db)):
     _check_lang(lang)
     if lang not in {l["code"] for l in _languages(db)}:
@@ -82,7 +83,12 @@ def translate_status():
 
 
 @router.post("/translate")
-def translate(payload: TranslateIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def translate(
+    payload: TranslateIn,
+    # Auto-translate buttons sit in the editors and on Translations (it costs money per character).
+    user: User = Depends(require(*CONTENT_EDITING, "translations.edit", "records.setup")),
+    db: Session = Depends(get_db),
+):
     """Translate English texts into one of the site's languages (or an admin-panel language)."""
     key = f"translate:{user.id}"
     if translate_limiter.is_limited(key):

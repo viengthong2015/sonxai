@@ -13,6 +13,7 @@ import type { ActivityLayout, AdminActivity } from '../../lib/types';
 import { RichTextEditor } from '../components/RichTextEditor';
 import { Badge, ErrorBlock, LoadingBlock, Spinner, Toggle, useConfirm } from '../components/ui';
 import { msg, useAT } from '../i18n';
+import { useCan } from '../permissions';
 import { deleteActivity, saveActivity, useActivity, useCategories, useRefreshActivities } from './api';
 import { MediaManager } from './MediaManager';
 
@@ -82,6 +83,7 @@ const toForm = (a: AdminActivity): Form => ({
 });
 
 export function ActivityEditor() {
+  const can = useCan();
   const { id } = useParams();
   const activityId = Number(id);
   const at = useAT();
@@ -167,9 +169,9 @@ export function ActivityEditor() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <a href={`/admin/preview/activities/${a.id}`} target="_blank" rel="noopener" className="btn-secondary"><i className="fa-solid fa-eye" /> {at('Preview')}</a>
-            <button className="btn-primary" disabled={!dirty || save.isPending} onClick={() => save.mutate(form)}>
+            {can('activities.edit') && <button className="btn-primary" disabled={!dirty || save.isPending} onClick={() => save.mutate(form)}>
               {save.isPending ? <Spinner className="w-4 h-4" /> : <i className="fa-solid fa-floppy-disk" />} {at('Save')}
-            </button>
+            </button>}
           </div>
         </div>
       </div>
@@ -257,7 +259,7 @@ export function ActivityEditor() {
             </div>
             <p className="text-xs text-slate-500 mt-1.5">{at(LAYOUTS.find((l) => l.id === form.layout)!.text)}</p>
           </div>
-          <button
+          {can('activities.delete') && <button
             className="text-sm font-semibold text-rose-600 hover:underline"
             disabled={remove.isPending}
             onClick={async () => {
@@ -271,11 +273,15 @@ export function ActivityEditor() {
             }}
           >
             <i className="fa-solid fa-trash mr-1.5" />{at('Delete activity')}
-          </button>
+          </button>}
         </section>
       </div>
 
-      <MediaManager activity={a} />
+      {can('activities.edit') ? (
+        <MediaManager activity={a} />
+      ) : (
+        <p className="mt-6 text-sm text-slate-500"><i className="fa-solid fa-lock mr-1.5" />{at('Your role can view this activity but not change it. Use Preview to see its photos and videos.')}</p>
+      )}
     </>
   );
 }

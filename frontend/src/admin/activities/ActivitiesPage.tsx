@@ -10,11 +10,13 @@ import { pickLocalized, SOURCE_LANG } from '../../lib/i18n';
 import { useToast } from '../../lib/toast';
 import { Badge, EmptyState, ErrorBlock, LoadingBlock, PageTitle, Spinner } from '../components/ui';
 import { useAdminI18n, useAT } from '../i18n';
+import { useCan } from '../permissions';
 import { CategoriesManager } from './CategoriesManager';
 import { createActivity, imageUrl, useActivities, useCategories, useRefreshActivities } from './api';
 
 export function ActivitiesPage() {
   const at = useAT();
+  const can = useCan();
   const toast = useToast();
   const navigate = useNavigate();
   const refresh = useRefreshActivities();
@@ -51,9 +53,11 @@ export function ActivitiesPage() {
         title={at('Activities')}
         subtitle={at('School events and activities with photos, videos and their stories. Each activity is published on its own.')}
         actions={
-          <button className="btn-primary" onClick={() => create.mutate()} disabled={create.isPending}>
-            {create.isPending ? <Spinner className="w-4 h-4" /> : <i className="fa-solid fa-plus" />} {at('New activity')}
-          </button>
+          can('activities.create') && (
+            <button className="btn-primary" onClick={() => create.mutate()} disabled={create.isPending}>
+              {create.isPending ? <Spinner className="w-4 h-4" /> : <i className="fa-solid fa-plus" />} {at('New activity')}
+            </button>
+          )
         }
       />
 
@@ -87,7 +91,7 @@ export function ActivitiesPage() {
           icon="fa-solid fa-camera-retro"
           title={at('No activities yet')}
           text={at('Add your first activity: give it a title and date, then add its photos and story.')}
-          action={<button className="btn-primary" onClick={() => create.mutate()}><i className="fa-solid fa-plus" /> {at('New activity')}</button>}
+          action={can('activities.create') ? <button className="btn-primary" onClick={() => create.mutate()}><i className="fa-solid fa-plus" /> {at('New activity')}</button> : undefined}
         />
       ) : (
         <section className="card">

@@ -67,6 +67,12 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=200)
 
 
+class RoleRef(ORMModel):
+    id: int
+    name: str
+    is_system: bool
+
+
 class UserOut(ORMModel):
     id: int
     username: str
@@ -74,6 +80,9 @@ class UserOut(ORMModel):
     is_active: bool
     last_login_at: datetime | None = None
     created_at: datetime
+    role: RoleRef | None = None
+    # The admin panel language the user chose (None: not chosen).
+    language: str | None = None
 
 
 class MeOut(UserOut):
@@ -82,26 +91,80 @@ class MeOut(UserOut):
     permissions: list[str] = Field(default_factory=list)
 
 
+def _language(v: str | None) -> str | None:
+    if v in (None, ""):
+        return None
+    v = v.strip().lower()
+    if not LANG_CODE_RE.match(v):
+        raise ValueError("Not a valid language code.")
+    return v
+
+
+class LanguageIn(BaseModel):
+    language: str | None = Field(default=None, max_length=16)
+
+    @field_validator("language")
+    @classmethod
+    def _check_language(cls, v: str | None) -> str | None:
+        return _language(v)
+
+
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.\-]+$")
     full_name: str = Field(default="", max_length=120)
     password: str
+    role_id: int
+    language: str | None = Field(default=None, max_length=16)
 
     @field_validator("password")
     @classmethod
     def _pw(cls, v: str) -> str:
         return _check_password(v)
 
+    @field_validator("language")
+    @classmethod
+    def _check_language(cls, v: str | None) -> str | None:
+        return _language(v)
+
 
 class UserUpdate(BaseModel):
+    """Only the fields sent are changed ("language": null clears the language)."""
+
     full_name: str | None = Field(default=None, max_length=120)
     is_active: bool | None = None
     password: str | None = None
+    role_id: int | None = None
+    language: str | None = Field(default=None, max_length=16)
 
     @field_validator("password")
     @classmethod
     def _pw(cls, v: str | None) -> str | None:
         return None if v in (None, "") else _check_password(v)
+
+    @field_validator("language")
+    @classmethod
+    def _check_language(cls, v: str | None) -> str | None:
+        return _language(v)
+
+
+class RoleIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=300)
+    permissions: list[str] = Field(default_factory=list, max_length=200)
+
+    @field_validator("name", "description")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()
+
+
+class RoleOut(ORMModel):
+    id: int
+    name: str
+    description: str
+    is_system: bool
+    permissions: list[str]
+    user_count: int = 0
 
 
 class ChangePasswordIn(BaseModel):

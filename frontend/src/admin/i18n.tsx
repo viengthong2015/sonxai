@@ -8,7 +8,7 @@
  * translated where they are displayed. `npm run i18n:extract` collects every marked text
  * into catalog.json, which the "Admin panel text" screen lists for translators.
  */
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Outlet } from 'react-router-dom';
 import { api, setMessageTranslator } from '../lib/api';
@@ -128,9 +128,21 @@ export function useAT(): AT {
   return useAdminI18n().at;
 }
 
-/** Compact picker for the admin panel language. */
+/** Compact picker for the admin panel language. When signed in, the choice is also saved on the
+ * account, so it follows the user to other browsers and devices. */
 export function AdminLangPicker({ className = '' }: { className?: string }) {
   const { lang, setLang, languages, at } = useAdminI18n();
+  const qc = useQueryClient();
+  const pick = (code: string) => {
+    setLang(code);
+    if (!qc.getQueryData(['me'])) return; // the sign-in page: nobody to save it for yet
+    api
+      .put('/auth/me/language', { language: code })
+      .then((me) => qc.setQueryData(['me'], me))
+      .catch(() => {
+        /* not saved on the account: it still applies in this browser */
+      });
+  };
   if (languages.length < 2) return null;
   return (
     <label className={`inline-flex items-center gap-2 text-xs font-semibold text-slate-500 ${className}`}>
@@ -138,7 +150,7 @@ export function AdminLangPicker({ className = '' }: { className?: string }) {
       <span className="sr-only">{at('Admin language')}</span>
       <select
         value={lang}
-        onChange={(e) => setLang(e.target.value)}
+        onChange={(e) => pick(e.target.value)}
         className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500"
       >
         {languages.map((l) => (

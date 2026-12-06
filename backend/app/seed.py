@@ -14,7 +14,8 @@ from sqlalchemy import func, select
 
 from . import models  # noqa: F401
 from .database import Base, SessionLocal, engine
-from .media_store import upgrade_schema
+from .access import ensure_roles
+from .schema_upgrade import upgrade_schema
 from .models import Block, Menu, Publication, User
 from .config import settings
 from .security import hash_password
@@ -277,6 +278,7 @@ def main() -> int:
     Base.metadata.create_all(engine)
     upgrade_schema(engine)
     with SessionLocal() as db:
+        admin_role = ensure_roles(db)
         if args.reset_content:
             db.execute(Block.__table__.delete())
             db.execute(Menu.__table__.delete())
@@ -298,6 +300,7 @@ def main() -> int:
                 username=settings.initial_admin_username,
                 full_name="Administrator",
                 password_hash=hash_password(password),
+                role_id=admin_role.id,
             )
             db.add(admin)
             db.flush()

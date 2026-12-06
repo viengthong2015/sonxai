@@ -11,9 +11,12 @@ import { useInvalidateDraft } from './publish';
 import { TranslatingBanner } from './TranslatingBanner';
 import { fillTranslations, useMachineTranslation } from './autoTranslate';
 import { useAT } from './i18n';
+import { useCan } from './permissions';
 import { SOURCE_LANG } from '../lib/i18n';
 
 export function SettingsPage() {
+  const can = useCan();
+  const editable = can('settings.edit');
   const qc = useQueryClient();
   const toast = useToast();
   const invalidate = useInvalidateDraft();
@@ -66,20 +69,27 @@ export function SettingsPage() {
         actions={
           <>
             <LangSwitch lang={lang} onChange={setLang} />
-            <button className="btn-ghost" disabled={!dirty} onClick={() => setDraft(q.data!)}>{at('Discard')}</button>
-            <button className="btn-primary" disabled={!dirty || save.isPending} onClick={() => save.mutate(draft)}>
-              {save.isPending ? <Spinner className="w-4 h-4" /> : <i className="fa-solid fa-floppy-disk" />} {at('Save settings')}
-            </button>
+            {editable && (
+              <>
+                <button className="btn-ghost" disabled={!dirty} onClick={() => setDraft(q.data!)}>{at('Discard')}</button>
+                <button className="btn-primary" disabled={!dirty || save.isPending} onClick={() => save.mutate(draft)}>
+                  {save.isPending ? <Spinner className="w-4 h-4" /> : <i className="fa-solid fa-floppy-disk" />} {at('Save settings')}
+                </button>
+              </>
+            )}
           </>
         }
       />
       <TranslatingBanner lang={lang} translationsHref={`/admin/translations?tab=labels&part=site&lang=${lang}`}>
-        {mt.available && lang !== SOURCE_LANG && (
+        {mt.available && lang !== SOURCE_LANG && editable && (
           <button className="btn-secondary !py-1.5 !text-xs shrink-0" disabled={translating} onClick={autoTranslate}>
             {translating ? <Spinner className="w-3.5 h-3.5" /> : <i className="fa-solid fa-wand-magic-sparkles" />} {at('Auto-translate empty fields')}
           </button>
         )}
       </TranslatingBanner>
+      {!editable && (
+        <p className="mb-4 text-sm text-slate-500"><i className="fa-solid fa-lock mr-1.5" />{at('Your role can view the site settings but not change them.')}</p>
+      )}
       <div className="space-y-6">
         {SETTINGS_GROUPS.map((g) => (
           <section key={g.title} className="card p-5 sm:p-6">
@@ -91,7 +101,7 @@ export function SettingsPage() {
           </section>
         ))}
       </div>
-      {dirty && (
+      {dirty && editable && (
         <div className="sticky bottom-4 mt-6 flex justify-end">
           <div className="card shadow-xl px-4 py-3 flex items-center gap-3">
             <span className="text-sm text-slate-600">{at('You have unsaved changes')}</span>

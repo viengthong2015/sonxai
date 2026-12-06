@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..access import require
 from ..deps import get_current_user
 from ..security import RateLimiter, client_ip
 from ..visits import normalize_path, record_visit, visitor_stats
@@ -35,6 +36,6 @@ def track_visit(payload: VisitIn, request: Request, db: Session = Depends(get_db
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/stats")
+@router.get("/stats", dependencies=[Depends(require("stats.view"))])
 def get_stats(period: str = Query("7d", pattern="^(today|7d|30d)$"), db: Session = Depends(get_db)):
     return visitor_stats(db, period)

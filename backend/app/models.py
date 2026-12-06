@@ -17,6 +17,21 @@ class TimestampMixin:
     )
 
 
+class Role(TimestampMixin, Base):
+    """What a group of users may do: a list of permission codes such as "pages.edit" (see access.py).
+
+    The one system role (Administrator) may do everything and cannot be changed or deleted.
+    """
+
+    __tablename__ = "roles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
+    description: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    is_system: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    permissions: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+
+
 class User(TimestampMixin, Base):
     __tablename__ = "users"
 
@@ -28,6 +43,12 @@ class User(TimestampMixin, Base):
     # Bumped on password change / forced logout to invalidate existing sessions.
     token_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What the user may do. A user without a role may do nothing (accounts from before roles
+    # existed get the Administrator role once, at startup: access.ensure_roles).
+    role_id: Mapped[int | None] = mapped_column(ForeignKey("roles.id"), index=True)
+    role: Mapped[Role | None] = relationship(lazy="joined")
+    # The admin panel language the user chose (None: the browser's last choice, else English).
+    language: Mapped[str | None] = mapped_column(String(16))
 
 
 class Menu(TimestampMixin, Base):

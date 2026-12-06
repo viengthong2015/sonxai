@@ -110,7 +110,7 @@ const SECTIONS: Section[] = [
       },
     ],
     tips: [
-      msg('These records hold personal information about children. Only give administrator access to staff who need it, and do not copy records to personal phones or chat groups.'),
+      msg('These records hold personal information about children. Only give Records permissions to staff who need them (see Users & Roles), and do not copy records to personal phones or chat groups.'),
     ],
   },
   {
@@ -497,22 +497,33 @@ const SECTIONS: Section[] = [
   {
     id: 'accounts',
     icon: 'fa-solid fa-user-shield',
-    title: msg('Administrators and your account'),
-    intro: msg('Every staff member who edits the website has their own account. All administrators can use every screen.'),
-    open: { to: '/admin/users', label: msg('Administrators') },
+    title: msg('Users & Roles and your account'),
+    intro: msg('Every staff member has their own account. Its role decides which menus they see and what they may do there.'),
+    open: { to: '/admin/users', label: msg('Users & Roles') },
     steps: [
       {
-        heading: msg('Your own password'),
+        heading: msg('Your own password and language'),
         items: [
           msg('Click your name in the top-right corner and choose **Change password**.'),
           msg('Enter your current password and the new one twice (at least 8 characters), then **Save password**.'),
+          msg('The language picker at the top of the screen changes the admin panel language. Your choice is saved on your account, so it follows you to other computers.'),
           msg('Use **Sign out** in the same menu when you finish, especially on a shared computer.'),
+        ],
+      },
+      {
+        heading: msg('Make a role'),
+        items: [
+          msg('Open **Users & Roles**, choose **Roles** and click **New role**. Give it a name, for example “Teacher” or “Website editor”.'),
+          msg('Tick what the role may do on each menu. **View** shows the menu in the sidebar; **Create**, **Edit** and **Delete** allow adding, changing and removing things there. Ticking one of them ticks **View** too.'),
+          msg('Some menus have their own action: **Publish** on Publish & history, **Manage** on Data setup.'),
+          msg('Someone with only **View** on Translations can read the translations; **Edit** lets them translate without changing the English text or anything else.'),
+          msg('A change to a role applies at once to everyone who has it.'),
         ],
       },
       {
         heading: msg('Add or remove a staff member'),
         items: [
-          msg('Open **Administrators** and click **Add administrator**. Enter their name, username and a temporary password.'),
+          msg('Open **Users & Roles** and click **Add user**. Enter their name, username, a temporary password and their **Role**. You can also set their **Language**.'),
           msg('Give the temporary password to the person directly, and ask them to change it at first sign-in.'),
           msg('When someone leaves, open their account and switch off **Account active (can sign in)**. They are signed out immediately.'),
           msg('If someone forgets their password, open their account, type a new one in **Reset password** and save.'),
@@ -520,6 +531,8 @@ const SECTIONS: Section[] = [
       },
     ],
     tips: [
+      msg('The built-in Administrator role can do everything and cannot be changed. Keep at least two administrators, so one can help if the other is away.'),
+      msg('Nobody can give more permissions than they have themselves, or change their own role.'),
       msg('Never share an account or write passwords in chat. After 8 wrong passwords, sign-in is blocked for 15 minutes.'),
     ],
   },
@@ -537,6 +550,7 @@ const SECTIONS: Section[] = [
           msg('__An image is missing after an update.__ Upload it again from the Library or your computer and publish. Tell the system administrator if it happens often.'),
           msg('__I published a mistake.__ Restore the previous version from **Publish & history** and publish it.'),
           msg('__I cannot sign in.__ Wait 15 minutes after many wrong passwords, or ask another administrator to reset your password.'),
+          msg('__A menu is missing from my sidebar.__ Your role does not include it. Ask an administrator to add it under Users & Roles.'),
         ],
       },
     ],

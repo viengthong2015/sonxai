@@ -89,6 +89,13 @@ export interface PageData {
 }
 
 /* ---------------------------------------------------------------- admin */
+export interface RoleRef {
+  id: number;
+  name: string;
+  /** The built-in Administrator role: full access, cannot be changed. */
+  is_system: boolean;
+}
+
 export interface User {
   id: number;
   username: string;
@@ -96,8 +103,25 @@ export interface User {
   is_active: boolean;
   last_login_at: string | null;
   created_at: string;
+  role: RoleRef | null;
+  /** The admin panel language the user chose (null: not chosen). */
+  language: string | null;
   /** From GET /auth/me: what the admin screens may show ("*" = everything). */
   permissions?: string[];
+}
+
+export interface Role extends RoleRef {
+  description: string;
+  /** Permission codes such as "pages.edit"; ["*"] for the Administrator role. */
+  permissions: string[];
+  user_count: number;
+}
+
+/** One admin menu and the actions a role can be allowed there (GET /admin/permissions). */
+export interface PermissionArea {
+  key: string;
+  label: string;
+  actions: { action: string; code: string }[];
 }
 
 export interface Menu {
@@ -193,8 +217,9 @@ export interface DashboardData {
   menus: number;
   pages: number;
   blocks: number;
-  applications_new: number;
-  applications_total: number;
+  /** null: the user's role does not include Applications. */
+  applications_new: number | null;
+  applications_total: number | null;
   has_changes: boolean;
   last_published_at: string | null;
   recent_applications: Application[];

@@ -22,11 +22,11 @@ import { RichTextEditor } from './components/RichTextEditor';
 import { Badge, EmptyState, ErrorBlock, LoadingBlock, PageTitle, Spinner, Toggle, useConfirm } from './components/ui';
 import type { FieldDef } from './fields';
 import { msg, useAdminI18n, useAT, type AT } from './i18n';
+import { useCan } from './permissions';
 import { AdminText, Bar, LangColumns, TranslationTable, WebsiteText, useSaveSettings, useTranslateEverything, type Row } from './languageTools';
 import { useDraftSettings, useEditLanguages } from './languages';
 import { imageUrl, saveActivity, saveItem, useActivities, useActivity, useCategories, useRefreshActivities } from './activities/api';
 import { useInvalidateDraft } from './publish';
-import { useCan } from './records/permissions';
 import { RecordsLabels } from './records/TranslateLabels';
 
 type Tab = 'labels' | 'content';
@@ -93,6 +93,7 @@ function setTranslation<T>(obj: T, path: Path, code: string, value: string): T {
 /** One English → translation row, with Copy English and Auto-translate. */
 function SlotRow({ slot, code, onChange }: { slot: Slot; code: string; onChange: (v: string) => void }) {
   const at = useAT();
+  const can = useCan();
   const toast = useToast();
   const mt = useMachineTranslation();
   const [busy, setBusy] = useState(false);
@@ -119,7 +120,7 @@ function SlotRow({ slot, code, onChange }: { slot: Slot; code: string; onChange:
         <p className="text-sm text-slate-700 break-words mt-0.5 line-clamp-6" title={plain(slot.english)}>{plain(slot.english)}</p>
         {!done && (
           <div className="flex gap-3 mt-1">
-            {mt.available && (
+            {mt.available && can('translations.edit') && (
               <button type="button" onClick={auto} disabled={busy} className="text-[11px] font-bold text-sky-700 hover:underline disabled:opacity-50">
                 {busy ? <Spinner className="w-3 h-3 mr-1" /> : <i className="fa-solid fa-wand-magic-sparkles mr-1" />}
                 {at('Auto-translate')}
@@ -175,6 +176,7 @@ function SlotCard({
   emptyText?: string;
 }) {
   const at = useAT();
+  const can = useCan();
   const [draft, setDraft] = useState<BlockData>(value);
   const reportDirty = useDirtyReporter(id);
   // Reset only when this card's own data really changed (saving another card refetches everything).
@@ -202,9 +204,11 @@ function SlotCard({
         {icon && <span className="w-8 h-8 rounded-lg bg-brand-50 text-brand-700 flex items-center justify-center shrink-0"><i className={icon} /></span>}
         <div className="flex-1 min-w-[160px] font-semibold text-slate-900 flex items-center gap-2 flex-wrap">{title} {badge}</div>
         {slots.length > 0 && <span className="text-xs text-slate-500 tabular-nums">{at('{done} of {total} translated', { done, total: slots.length })}</span>}
-        <button className="btn-primary !py-1.5" disabled={!dirty || saving} onClick={() => onSave(draft)}>
-          {saving ? <Spinner className="w-4 h-4" /> : <i className="fa-solid fa-floppy-disk" />} {at('Save')}
-        </button>
+        {can('translations.edit') && (
+          <button className="btn-primary !py-1.5" disabled={!dirty || saving} onClick={() => onSave(draft)}>
+            {saving ? <Spinner className="w-4 h-4" /> : <i className="fa-solid fa-floppy-disk" />} {at('Save')}
+          </button>
+        )}
       </div>
       {slots.length === 0 ? (
         <p className="px-5 py-4 text-sm text-slate-500">{emptyText ?? at('No English text to translate here.')}</p>
@@ -391,6 +395,7 @@ const META_FIELDS: FieldDef[] = [{ key: 'meta_description', label: msg('Search e
 
 function PageContent({ menu, code }: { menu: Menu; code: string }) {
   const at = useAT();
+  const can = useCan();
   const toast = useToast();
   const confirm = useConfirm();
   const afterSave = useAfterSave();
@@ -458,13 +463,13 @@ function PageContent({ menu, code }: { menu: Menu; code: string }) {
           <div className="text-xs text-slate-500">/{menu.is_home ? '' : menu.slug}</div>
         </div>
         <Toggle checked={onlyMissing} onChange={setOnlyMissing} label={<span className="text-sm text-slate-600">{at('Only untranslated')}</span>} />
-        {mt.available && (
+        {mt.available && can('translations.edit') && (
           <button className="btn-secondary !py-1.5 !text-xs" disabled={autoRunning} onClick={autoPage}>
             {autoRunning ? <Spinner className="w-3.5 h-3.5" /> : <i className="fa-solid fa-wand-magic-sparkles" />} {at('Auto-translate page')}
           </button>
         )}
         <a href={previewHref} target="_blank" rel="noopener" className="btn-secondary !py-1.5 !text-xs"><i className="fa-solid fa-eye" /> {at('Preview')}</a>
-        <Link to={`/admin/menus/${menu.id}`} className="btn-secondary !py-1.5 !text-xs"><i className="fa-solid fa-pen-to-square" /> {at('Edit content')}</Link>
+        {can('pages.edit') && <Link to={`/admin/menus/${menu.id}`} className="btn-secondary !py-1.5 !text-xs"><i className="fa-solid fa-pen-to-square" /> {at('Edit content')}</Link>}
       </div>
 
       {blocks.isPending ? (
@@ -747,6 +752,7 @@ function ContentTranslate({ code, pageKey, setPage, progress }: { code: string; 
 /* ---------------------------------------------------------------- page */
 export function TranslationsPage() {
   const at = useAT();
+  const can = useCan();
   const confirm = useConfirm();
   const settings = useDraftSettings();
   const languages = useEditLanguages();
@@ -891,7 +897,7 @@ export function TranslationsPage() {
                 </>
               )}
               <span className="flex-1" />
-              {everything.available && (
+              {everything.available && can('translations.edit') && (
                 <button className="btn-secondary !py-1.5 !text-xs" disabled={!!everything.running} onClick={everything.run}>
                   {everything.running ? <Spinner className="w-3.5 h-3.5" /> : <i className="fa-solid fa-wand-magic-sparkles" />} {at('Auto-translate everything missing')}
                 </button>

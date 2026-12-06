@@ -15,7 +15,8 @@ from ..records.structure import profile_items, spec_for
 from ..records.validation import OPTION_TYPES, unique_key
 
 router = APIRouter(prefix="/api/admin/records", tags=["admin: records setup"])
-VIEW = [Depends(require("records.view"))]
+# Data setup reads the same lists the Records screens use.
+VIEW = [Depends(require("records.view", "records.setup"))]
 SETUP = [Depends(require("records.setup"))]
 
 

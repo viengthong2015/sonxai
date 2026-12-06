@@ -13,6 +13,7 @@ import { autoTranslateMenu, autoTranslateSettings, translateUiTexts, useMachineT
 import { ADMIN_CATALOG } from './catalog';
 import { Badge, ErrorBlock, LoadingBlock, Modal, Spinner, Toggle, useConfirm } from './components/ui';
 import { useAT } from './i18n';
+import { useCan } from './permissions';
 import { LANGUAGE_SUGGESTIONS, useDraftSettings, useEditLanguages } from './languages';
 import { useInvalidateDraft } from './publish';
 
@@ -221,6 +222,7 @@ export function TranslationTable({
   saving,
   savedMessage,
   onDirty,
+  canSave,
 }: {
   code: string;
   rows: Row[];
@@ -230,8 +232,12 @@ export function TranslationTable({
   savedMessage: string;
   /** Told whether there are unsaved edits, so the page can warn before they are lost. */
   onDirty?: (dirty: boolean) => void;
+  /** Whether the user may save these translations (default: the translations.edit permission). */
+  canSave?: boolean;
 }) {
   const at = useAT();
+  const can = useCan();
+  const editable = canSave ?? can('translations.edit');
   const toast = useToast();
   const mt = useMachineTranslation();
   const [draft, setDraft] = useState<Record<string, string>>(saved);
@@ -276,14 +282,16 @@ export function TranslationTable({
         </div>
         <Toggle checked={onlyMissing} onChange={setOnlyMissing} label={<span className="text-sm text-slate-600">{at('Only untranslated')}</span>} />
         <span className="text-xs text-slate-500 tabular-nums">{at('{done} of {total} translated', { done: filled, total: rows.length })}</span>
-        {mt.available && (
+        {mt.available && editable && (
           <button className="btn-secondary !py-1.5 !text-xs" disabled={translating} onClick={autoTranslate}>
             {translating ? <Spinner className="w-3.5 h-3.5" /> : <i className="fa-solid fa-wand-magic-sparkles" />} {at('Auto-translate empty')}
           </button>
         )}
-        <button className="btn-primary !py-1.5" disabled={!dirty || saving} onClick={() => onSave(draft)}>
-          {saving ? <Spinner className="w-4 h-4" /> : <i className="fa-solid fa-floppy-disk" />} {at('Save')}
-        </button>
+        {editable && (
+          <button className="btn-primary !py-1.5" disabled={!dirty || saving} onClick={() => onSave(draft)}>
+            {saving ? <Spinner className="w-4 h-4" /> : <i className="fa-solid fa-floppy-disk" />} {at('Save')}
+          </button>
+        )}
       </div>
       <p className="px-5 pt-3 text-xs text-slate-500">{savedMessage}</p>
       <div className="divide-y divide-slate-100">
@@ -432,6 +440,8 @@ export function ManageLanguages({ onClose }: { onClose?: () => void }) {
   const toast = useToast();
   const confirm = useConfirm();
   const at = useAT();
+  const can = useCan();
+  const editable = can('languages.edit');
   const [modal, setModal] = useState<{ open: boolean; editing: Language | null }>({ open: false, editing: null });
 
   const update = (next: Language[], message: string) => save.mutate({ languages: next }, { onSuccess: () => toast(message) });
@@ -448,7 +458,7 @@ export function ManageLanguages({ onClose }: { onClose?: () => void }) {
           <h2 className="font-bold text-slate-900">{at('Available languages')}</h2>
           <p className="text-xs text-slate-500">{at('New languages start hidden. Turn on Shown on website when the translation is ready.')}</p>
         </div>
-        <button className="btn-primary !py-1.5" onClick={() => setModal({ open: true, editing: null })}><i className="fa-solid fa-plus" /> {at('Add language')}</button>
+        {editable && <button className="btn-primary !py-1.5" onClick={() => setModal({ open: true, editing: null })}><i className="fa-solid fa-plus" /> {at('Add language')}</button>}
         {onClose && <button className="icon-btn" onClick={onClose} aria-label={at('Close')}><i className="fa-solid fa-xmark" /></button>}
       </div>
       <div className="divide-y divide-slate-100">
@@ -457,7 +467,7 @@ export function ManageLanguages({ onClose }: { onClose?: () => void }) {
           return (
             <div key={l.code} className="flex flex-wrap items-center gap-3 px-5 py-3">
               <div className="flex items-center gap-1 w-16">
-                {!source && (
+                {!source && editable && (
                   <>
                     <button className="icon-btn" disabled={i <= 1 || save.isPending} onClick={() => move(i, -1)} aria-label={at('Move up')}><i className="fa-solid fa-arrow-up text-xs" /></button>
                     <button className="icon-btn" disabled={i === languages.length - 1 || save.isPending} onClick={() => move(i, 1)} aria-label={at('Move down')}><i className="fa-solid fa-arrow-down text-xs" /></button>
@@ -485,6 +495,7 @@ export function ManageLanguages({ onClose }: { onClose?: () => void }) {
               ) : (
                 <Toggle
                   checked={l.enabled}
+                  disabled={!editable}
                   onChange={(v) =>
                     update(
                       languages.map((x) => (x.code === l.code ? { ...x, enabled: v } : x)),
@@ -494,8 +505,8 @@ export function ManageLanguages({ onClose }: { onClose?: () => void }) {
                   label={<span className="text-xs text-slate-600">{at('Shown on website')}</span>}
                 />
               )}
-              <button className="icon-btn" aria-label={at('Edit {language}', { language: l.name })} onClick={() => setModal({ open: true, editing: l })}><i className="fa-solid fa-pen" /></button>
-              <button
+              {editable && <button className="icon-btn" aria-label={at('Edit {language}', { language: l.name })} onClick={() => setModal({ open: true, editing: l })}><i className="fa-solid fa-pen" /></button>}
+              {editable && <button
                 className="icon-btn hover:!text-rose-600"
                 aria-label={at('Remove {language}', { language: l.name })}
                 disabled={source}
@@ -510,7 +521,7 @@ export function ManageLanguages({ onClose }: { onClose?: () => void }) {
                 }}
               >
                 <i className="fa-solid fa-trash" />
-              </button>
+              </button>}
             </div>
           );
         })}

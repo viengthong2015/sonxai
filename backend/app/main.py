@@ -9,10 +9,12 @@ from . import models  # noqa: F401  (register tables)
 from .records import models as records_models  # noqa: F401  (register tables)
 from .config import settings
 from .database import Base, SessionLocal, engine
-from .media_store import copy_disk_files_to_database, media_content, upgrade_schema
+from .access import ensure_roles
+from .media_store import copy_disk_files_to_database, media_content
+from .schema_upgrade import upgrade_schema
 from .activities import seed_categories
 from .records.structure import seed_person_types
-from .routers import admin_activities, admin_content, admin_i18n, admin_misc, auth, public, public_activities, records_data, records_setup, stats
+from .routers import admin_activities, admin_content, admin_i18n, admin_misc, admin_users, auth, public, public_activities, records_data, records_setup, stats
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -35,6 +37,7 @@ async def lifespan(_: FastAPI):
     Base.metadata.create_all(engine)
     upgrade_schema(engine)
     with SessionLocal() as db:
+        ensure_roles(db)
         copy_disk_files_to_database(db)
         seed_categories(db)
         seed_person_types(db)
@@ -83,6 +86,7 @@ app.include_router(auth.router)
 app.include_router(public.router)
 app.include_router(admin_content.router)
 app.include_router(admin_misc.router)
+app.include_router(admin_users.router)
 app.include_router(admin_i18n.public_router)
 app.include_router(admin_i18n.router)
 app.include_router(stats.public_router)

@@ -5,9 +5,11 @@ import { useToast } from '../lib/toast';
 import type { Publication } from '../lib/types';
 import { Badge, ErrorBlock, LoadingBlock, PageTitle, useConfirm, useDates } from './components/ui';
 import { useAT } from './i18n';
+import { useCan } from './permissions';
 import { ChangeSummary, PublishDialog, usePublishStatus } from './publish';
 
 export function PublishPage() {
+  const can = useCan();
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
@@ -45,9 +47,9 @@ export function PublishPage() {
             {status.data && <ChangeSummary status={status.data} />}
           </div>
           <div className="flex flex-col sm:flex-row md:flex-col gap-2 shrink-0">
-            <button className="btn-primary" disabled={!status.data?.has_changes} onClick={() => setDialog(true)}>
+            {can('publish.publish') && <button className="btn-primary" disabled={!status.data?.has_changes} onClick={() => setDialog(true)}>
               <i className="fa-solid fa-rocket" /> {at('Publish')}
-            </button>
+            </button>}
             <a href="/admin/preview" target="_blank" rel="noopener" className="btn-secondary">
               <i className="fa-solid fa-eye" /> {at('Preview draft')}
             </a>
@@ -82,7 +84,7 @@ export function PublishPage() {
                   <td className="px-4 py-3 text-slate-600 hidden md:table-cell">{p.published_by ?? '—'}</td>
                   <td className="px-4 py-3 text-slate-500 hidden sm:table-cell whitespace-nowrap">{formatDate(p.published_at)}</td>
                   <td className="px-4 py-3 text-right">
-                    <button
+                    {can('publish.publish') && <button
                       className="btn-ghost !py-1.5 !text-xs"
                       disabled={restore.isPending}
                       onClick={async () => {
@@ -96,7 +98,7 @@ export function PublishPage() {
                       }}
                     >
                       <i className="fa-solid fa-clock-rotate-left" /> {at('Restore')}
-                    </button>
+                    </button>}
                   </td>
                 </tr>
               ))}

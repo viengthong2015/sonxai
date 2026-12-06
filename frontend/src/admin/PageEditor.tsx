@@ -10,6 +10,7 @@ import { BLOCK_SCHEMAS, SCHEMA_BY_TYPE } from './blockSchemas';
 import { Badge, EmptyState, ErrorBlock, LangSwitch, LoadingBlock, Modal, Spinner, Toggle, useConfirm } from './components/ui';
 import { FieldsForm } from './fields';
 import { useAT } from './i18n';
+import { useCan } from './permissions';
 import { useLanguageName } from './languages';
 import { MenuFormModal } from './MenusPage';
 import { useInvalidateDraft } from './publish';
@@ -70,6 +71,8 @@ interface BlockCardProps {
 }
 
 function BlockCard({ block, index, total, open, lang, onToggleOpen, onMove, onDirty, busy }: BlockCardProps) {
+  const can = useCan();
+  const canEdit = can('pages.edit');
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
@@ -174,13 +177,17 @@ function BlockCard({ block, index, total, open, lang, onToggleOpen, onMove, onDi
             <div className="text-xs text-slate-500 truncate">{summary || (schema ? at(schema.description) : '')}</div>
           </div>
         </button>
-        <div className="hidden sm:block">
-          <Toggle checked={block.is_visible} onChange={(v) => save.mutate({ is_visible: v })} />
-        </div>
-        <button className="icon-btn" disabled={index === 0 || busy} onClick={() => onMove(-1)} aria-label={at('Move up')} title={at('Move up')}><i className="fa-solid fa-arrow-up text-xs" /></button>
-        <button className="icon-btn" disabled={index === total - 1 || busy} onClick={() => onMove(1)} aria-label={at('Move down')} title={at('Move down')}><i className="fa-solid fa-arrow-down text-xs" /></button>
-        <button className="icon-btn hidden sm:inline-flex" onClick={() => duplicate.mutate()} disabled={duplicate.isPending} aria-label={at('Duplicate')} title={at('Duplicate')}><i className="fa-regular fa-copy text-sm" /></button>
-        <button
+        {canEdit && (
+          <>
+            <div className="hidden sm:block">
+              <Toggle checked={block.is_visible} onChange={(v) => save.mutate({ is_visible: v })} />
+            </div>
+            <button className="icon-btn" disabled={index === 0 || busy} onClick={() => onMove(-1)} aria-label={at('Move up')} title={at('Move up')}><i className="fa-solid fa-arrow-up text-xs" /></button>
+            <button className="icon-btn" disabled={index === total - 1 || busy} onClick={() => onMove(1)} aria-label={at('Move down')} title={at('Move down')}><i className="fa-solid fa-arrow-down text-xs" /></button>
+          </>
+        )}
+        {can('pages.create') && <button className="icon-btn hidden sm:inline-flex" onClick={() => duplicate.mutate()} disabled={duplicate.isPending} aria-label={at('Duplicate')} title={at('Duplicate')}><i className="fa-regular fa-copy text-sm" /></button>}
+        {can('pages.delete') && <button
           className="icon-btn hover:!text-rose-600"
           aria-label={at('Delete')}
           title={at('Delete')}
@@ -195,7 +202,7 @@ function BlockCard({ block, index, total, open, lang, onToggleOpen, onMove, onDi
           }}
         >
           <i className="fa-solid fa-trash text-sm" />
-        </button>
+        </button>}
         <button className="icon-btn" onClick={toggle} aria-label={open ? at('Collapse') : at('Edit')} aria-expanded={open}>
           <i className={`fa-solid fa-chevron-down text-xs transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
@@ -204,7 +211,7 @@ function BlockCard({ block, index, total, open, lang, onToggleOpen, onMove, onDi
       {open && schema && (
         <div className="border-t border-slate-100 px-4 sm:px-6 py-5 space-y-5">
           <FieldsForm fields={schema.fields} value={draft} onChange={setDraft} lang={lang} />
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-4 border-t border-slate-100 sticky bottom-0 bg-white pb-1">
+          {canEdit ? <div className="flex flex-wrap items-center justify-end gap-2 pt-4 border-t border-slate-100 sticky bottom-0 bg-white pb-1">
             <span className="text-xs text-slate-400 mr-auto sm:hidden">
               <Toggle checked={block.is_visible} onChange={(v) => save.mutate({ is_visible: v })} label={at('Visible')} />
             </span>
@@ -217,7 +224,7 @@ function BlockCard({ block, index, total, open, lang, onToggleOpen, onMove, onDi
             <button className="btn-primary" disabled={!dirty || save.isPending} onClick={() => save.mutate({ data: draft })}>
               {save.isPending ? <Spinner className="w-4 h-4" /> : <i className="fa-solid fa-floppy-disk" />} {at('Save block')}
             </button>
-          </div>
+          </div> : <p className="pt-4 border-t border-slate-100 text-xs text-slate-500"><i className="fa-solid fa-lock mr-1" />{at('Your role can view this page but not change it.')}</p>}
         </div>
       )}
     </div>
@@ -225,6 +232,7 @@ function BlockCard({ block, index, total, open, lang, onToggleOpen, onMove, onDi
 }
 
 export function PageEditor() {
+  const can = useCan();
   const { id } = useParams();
   const menuId = Number(id);
   const qc = useQueryClient();
@@ -381,7 +389,7 @@ export function PageEditor() {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <LangSwitch lang={lang} onChange={setLang} />
-            <button className="btn-secondary" onClick={() => setSettingsOpen(true)}><i className="fa-solid fa-gear" /> {at('Settings')}</button>
+            {can('pages.edit') && <button className="btn-secondary" onClick={() => setSettingsOpen(true)}><i className="fa-solid fa-gear" /> {at('Settings')}</button>}
             <a href={previewHref} target="_blank" rel="noopener" className="btn-secondary"><i className="fa-solid fa-eye" /> {at('Preview')}</a>
             <a href={`${previewHref}?guide=1`} target="_blank" rel="noopener" className="btn-secondary" title={at('Preview with a label on every section')}><i className="fa-solid fa-tags" /> {at('Section labels')}</a>
           </div>
@@ -389,7 +397,7 @@ export function PageEditor() {
       </div>
 
       <TranslatingBanner lang={lang} translationsHref={`/admin/translations?tab=content&page=${menuId}&lang=${lang}`}>
-        {mt.available && blocks.length > 0 && (
+        {mt.available && blocks.length > 0 && can('pages.edit') && (
           <button className="btn-secondary !py-1.5 !text-xs shrink-0" disabled={pageTranslating} onClick={translatePage}>
             {pageTranslating ? <Spinner className="w-3.5 h-3.5" /> : <i className="fa-solid fa-wand-magic-sparkles" />} {at('Auto-translate page')}
           </button>
@@ -401,13 +409,13 @@ export function PageEditor() {
           icon="fa-solid fa-layer-group"
           title={at('This page is empty')}
           text={at('Pages are built from content blocks: banners, text, cards, forms and more.')}
-          action={<button className="btn-primary" onClick={() => setPickerAt(0)}><i className="fa-solid fa-plus" /> {at('Add the first block')}</button>}
+          action={can('pages.create') ? <button className="btn-primary" onClick={() => setPickerAt(0)}><i className="fa-solid fa-plus" /> {at('Add the first block')}</button> : undefined}
         />
       ) : (
         <div>
           {blocks.map((b, i) => (
             <div key={b.id} id={`block-${b.id}`} className="scroll-mt-24">
-              {i > 0 && <InsertHere onClick={() => setPickerAt(i)} />}
+              {i > 0 && can('pages.create') && <InsertHere onClick={() => setPickerAt(i)} />}
               <BlockCard
                 block={b}
                 index={i}
@@ -421,13 +429,13 @@ export function PageEditor() {
               />
             </div>
           ))}
-          <button
+          {can('pages.create') && <button
             type="button"
             onClick={() => setPickerAt(blocks.length)}
             className="mt-4 w-full py-4 rounded-2xl border-2 border-dashed border-slate-300 text-sm font-semibold text-slate-500 hover:border-brand-500 hover:text-brand-700 hover:bg-brand-50/40 transition"
           >
             {create.isPending ? <Spinner className="w-4 h-4" /> : <i className="fa-solid fa-plus mr-1.5" />} {at('Add block')}
-          </button>
+          </button>}
         </div>
       )}
 

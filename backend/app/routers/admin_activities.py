@@ -1,4 +1,7 @@
-"""Admin API for school activities and their categories."""
+"""Admin API for school activities and their categories (permissions: activities.*, access.py).
+
+Adding, changing or removing the photos and videos of an activity counts as editing it.
+"""
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -15,12 +18,14 @@ from ..activities import (
     parse_video_url,
     publish_error,
 )
+from ..access import ensure_edit_or_translation, language_codes, require
 from ..database import get_db
 from ..deps import get_current_user
 from ..config import settings
 from ..images import ImageError, store_image
 from ..models import Activity, ActivityCategory, ActivityItem, StoredImage, User
 from ..schemas import ActivityCategoryIn, ActivityCreate, ActivityItemUpdate, ActivityUpdate, IdsIn, VideoIn
+from ..services import effective_settings, get_settings_row
 from ..visits import local_now
 
 router = APIRouter(prefix="/api/admin", tags=["admin: activities"], dependencies=[Depends(get_current_user)])
@@ -49,14 +54,19 @@ def _check_category(db: Session, category_id: int | None) -> None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown category.")
 
 
+def _codes(db: Session) -> set[str]:
+    """The website's language codes, for telling translations apart from other changes."""
+    return language_codes(effective_settings(get_settings_row(db).data))
+
+
 # ---------------------------------------------------------------- categories
-@router.get("/activity-categories")
+@router.get("/activity-categories", dependencies=[Depends(require("activities.view", "translations.view"))])
 def list_categories(db: Session = Depends(get_db)):
     rows = db.scalars(select(ActivityCategory).order_by(ActivityCategory.sort_order, ActivityCategory.id))
     return [category_out(c) for c in rows]
 
 
-@router.post("/activity-categories", status_code=status.HTTP_201_CREATED)
+@router.post("/activity-categories", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require("activities.create"))])
 def create_category(payload: ActivityCategoryIn, db: Session = Depends(get_db)):
     last = db.scalar(select(ActivityCategory.sort_order).order_by(ActivityCategory.sort_order.desc()).limit(1))
     c = ActivityCategory(name=payload.name, color=payload.color, icon=payload.icon, sort_order=(last or 0) + 1)
@@ -66,21 +76,27 @@ def create_category(payload: ActivityCategoryIn, db: Session = Depends(get_db)):
 
 
 @router.put("/activity-categories/{category_id}")
-def update_category(category_id: int, payload: ActivityCategoryIn, db: Session = Depends(get_db)):
+def update_category(
+    category_id: int,
+    payload: ActivityCategoryIn,
+    user: User = Depends(require("activities.edit", "translations.edit")),
+    db: Session = Depends(get_db),
+):
     c = _category(db, category_id)
+    ensure_edit_or_translation(user, "activities.edit", (c.name, c.color, c.icon), (payload.name, payload.color, payload.icon), _codes(db))
     c.name, c.color, c.icon = payload.name, payload.color, payload.icon
     db.commit()
     return category_out(c)
 
 
-@router.delete("/activity-categories/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/activity-categories/{category_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require("activities.delete"))])
 def remove_category(category_id: int, db: Session = Depends(get_db)):
     delete_category(db, _category(db, category_id))
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/activity-categories/reorder")
+@router.post("/activity-categories/reorder", dependencies=[Depends(require("activities.edit"))])
 def reorder_categories(payload: IdsIn, db: Session = Depends(get_db)):
     by_id = {c.id: c for c in db.scalars(select(ActivityCategory))}
     for i, cid in enumerate(payload.ids):
@@ -91,7 +107,7 @@ def reorder_categories(payload: IdsIn, db: Session = Depends(get_db)):
 
 
 # ---------------------------------------------------------------- activities
-@router.get("/activities")
+@router.get("/activities", dependencies=[Depends(require("activities.view", "translations.view"))])
 def list_activities(db: Session = Depends(get_db)):
     rows = db.scalars(
         select(Activity)
@@ -101,7 +117,7 @@ def list_activities(db: Session = Depends(get_db)):
     return [admin_out(a, with_items=False) for a in rows]
 
 
-@router.post("/activities", status_code=status.HTTP_201_CREATED)
+@router.post("/activities", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require("activities.create"))])
 def create_activity(payload: ActivityCreate, db: Session = Depends(get_db)):
     _check_category(db, payload.category_id)
     a = Activity(
@@ -118,15 +134,36 @@ def create_activity(payload: ActivityCreate, db: Session = Depends(get_db)):
     return admin_out(_activity(db, a.id))
 
 
-@router.get("/activities/{activity_id}")
+@router.get("/activities/{activity_id}", dependencies=[Depends(require("activities.view", "translations.view"))])
 def get_activity(activity_id: int, db: Session = Depends(get_db)):
     return admin_out(_activity(db, activity_id))
 
 
+# Payload field -> Activity attribute, to see what a save would change.
+_ACTIVITY_FIELDS = {
+    "title": "title", "summary": "summary", "story_html": "story", "activity_date": "activity_date",
+    "category_id": "category_id", "layout": "layout", "cover_item_id": "cover_item_id",
+    "consent_confirmed": "consent_confirmed", "is_published": "is_published",
+}
+
+
 @router.put("/activities/{activity_id}")
-def update_activity(activity_id: int, payload: ActivityUpdate, db: Session = Depends(get_db)):
+def update_activity(
+    activity_id: int,
+    payload: ActivityUpdate,
+    user: User = Depends(require("activities.edit", "translations.edit")),
+    db: Session = Depends(get_db),
+):
     a = _activity(db, activity_id)
     sent = payload.model_fields_set
+    # Translators (Translations → Content) may change only the translations of the texts.
+    ensure_edit_or_translation(
+        user,
+        "activities.edit",
+        {k: getattr(a, _ACTIVITY_FIELDS[k]) for k in sent},
+        {k: getattr(payload, k) for k in sent},
+        _codes(db),
+    )
     was_published = a.is_published
     if "category_id" in sent:
         _check_category(db, payload.category_id)
@@ -158,7 +195,7 @@ def update_activity(activity_id: int, payload: ActivityUpdate, db: Session = Dep
     return admin_out(_activity(db, a.id))
 
 
-@router.delete("/activities/{activity_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/activities/{activity_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require("activities.delete"))])
 def remove_activity(activity_id: int, db: Session = Depends(get_db)):
     delete_activity(db, _activity(db, activity_id))
     db.commit()
@@ -198,7 +235,7 @@ def _delete_image(db: Session, image_id: int | None) -> None:
 def upload_photo(
     activity_id: int,
     file: UploadFile = File(...),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require("activities.edit")),
     db: Session = Depends(get_db),
 ):
     """One photo per request; the admin uploads several in parallel. A plain (sync) endpoint:
@@ -212,7 +249,7 @@ def upload_photo(
     return item_out(item)
 
 
-@router.post("/activities/{activity_id}/videos", status_code=status.HTTP_201_CREATED)
+@router.post("/activities/{activity_id}/videos", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require("activities.edit"))])
 def add_video(activity_id: int, payload: VideoIn, db: Session = Depends(get_db)):
     a = _activity(db, activity_id)
     try:
@@ -229,8 +266,17 @@ def add_video(activity_id: int, payload: VideoIn, db: Session = Depends(get_db))
 
 
 @router.put("/activity-items/{item_id}")
-def update_item(item_id: int, payload: ActivityItemUpdate, db: Session = Depends(get_db)):
+def update_item(
+    item_id: int,
+    payload: ActivityItemUpdate,
+    user: User = Depends(require("activities.edit", "translations.edit")),
+    db: Session = Depends(get_db),
+):
     item = _item(db, item_id)
+    sent = [k for k in ("caption", "alt") if getattr(payload, k) is not None]
+    ensure_edit_or_translation(
+        user, "activities.edit", {k: getattr(item, k) for k in sent}, {k: getattr(payload, k) for k in sent}, _codes(db)
+    )
     if payload.caption is not None:
         item.caption = payload.caption
     if payload.alt is not None:
@@ -243,7 +289,7 @@ def update_item(item_id: int, payload: ActivityItemUpdate, db: Session = Depends
 def set_video_thumbnail(
     item_id: int,
     file: UploadFile = File(...),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require("activities.edit")),
     db: Session = Depends(get_db),
 ):
     """A picture for a video that has none of its own (Facebook videos)."""
@@ -260,7 +306,7 @@ def set_video_thumbnail(
     return item_out(item)
 
 
-@router.delete("/activity-items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/activity-items/{item_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require("activities.edit"))])
 def delete_item(item_id: int, db: Session = Depends(get_db)):
     item = _item(db, item_id)
     a = db.get(Activity, item.activity_id)
@@ -274,7 +320,7 @@ def delete_item(item_id: int, db: Session = Depends(get_db)):
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/activities/{activity_id}/items/reorder")
+@router.post("/activities/{activity_id}/items/reorder", dependencies=[Depends(require("activities.edit"))])
 def reorder_items(activity_id: int, payload: IdsIn, db: Session = Depends(get_db)):
     a = _activity(db, activity_id)
     position = {item_id: n for n, item_id in enumerate(payload.ids)}
@@ -285,7 +331,7 @@ def reorder_items(activity_id: int, payload: IdsIn, db: Session = Depends(get_db
     return admin_out(_activity(db, activity_id))
 
 
-@router.get("/activities/{activity_id}/preview")
+@router.get("/activities/{activity_id}/preview", dependencies=[Depends(require("activities.view"))])
 def preview_activity(activity_id: int, db: Session = Depends(get_db)):
     """The activity exactly as the public page shows it, Draft or not (for Preview)."""
     return detail_out(db, _activity(db, activity_id))

@@ -7,6 +7,7 @@ import type { Menu, MenuInput } from '../lib/types';
 import { Badge, EmptyState, ErrorBlock, LoadingBlock, Modal, PageTitle, Spinner, Toggle, useConfirm } from './components/ui';
 import { translateTexts, useMachineTranslation } from './autoTranslate';
 import { msg, useAT } from './i18n';
+import { useCan } from './permissions';
 import { useEditLanguages } from './languages';
 import { useInvalidateDraft } from './publish';
 
@@ -257,6 +258,7 @@ export function MenusPage() {
   const q = useQuery({ queryKey: ['menus'], queryFn: () => api.get<Menu[]>('/admin/menus') });
   const languages = useEditLanguages();
   const at = useAT();
+  const can = useCan();
   const [editing, setEditing] = useState<Menu | null>(null);
   const [formOpen, setFormOpen] = useState(false);
 
@@ -316,9 +318,11 @@ export function MenusPage() {
         title={at('Menus & Pages')}
         subtitle={at('These items make up the top navigation bar. Use the arrows to change their order.')}
         actions={
-          <button className="btn-primary" onClick={openNew}>
-            <i className="fa-solid fa-plus" /> {at('New menu item')}
-          </button>
+          can('pages.create') && (
+            <button className="btn-primary" onClick={openNew}>
+              <i className="fa-solid fa-plus" /> {at('New menu item')}
+            </button>
+          )
         }
       />
 
@@ -327,7 +331,7 @@ export function MenusPage() {
       ) : q.isError ? (
         <ErrorBlock message={errorMessage(q.error)} onRetry={() => q.refetch()} />
       ) : menus.length === 0 ? (
-        <EmptyState icon="fa-solid fa-bars-staggered" title={at('No menu items yet')} text={at('Create your first page to start building the website.')} action={<button className="btn-primary" onClick={openNew}><i className="fa-solid fa-plus" /> {at('New menu item')}</button>} />
+        <EmptyState icon="fa-solid fa-bars-staggered" title={at('No menu items yet')} text={at('Create your first page to start building the website.')} action={can('pages.create') ? <button className="btn-primary" onClick={openNew}><i className="fa-solid fa-plus" /> {at('New menu item')}</button> : undefined} />
       ) : (
         <>
           {/* Live preview of the nav bar */}
@@ -345,10 +349,10 @@ export function MenusPage() {
           <div className="card divide-y divide-slate-100">
             {menus.map((m, i) => (
               <div key={m.id} className={`flex flex-col md:flex-row md:items-center gap-3 px-4 py-3.5 ${!m.is_visible ? 'bg-slate-50/80' : ''}`}>
-                <div className="flex items-center gap-1 shrink-0">
+                {can('pages.edit') && <div className="flex items-center gap-1 shrink-0">
                   <button className="icon-btn" disabled={i === 0 || reorder.isPending} onClick={() => move(i, -1)} aria-label={at('Move up')}><i className="fa-solid fa-arrow-up text-xs" /></button>
                   <button className="icon-btn" disabled={i === menus.length - 1 || reorder.isPending} onClick={() => move(i, 1)} aria-label={at('Move down')}><i className="fa-solid fa-arrow-down text-xs" /></button>
-                </div>
+                </div>}
 
                 <div className="flex items-center gap-3 flex-1 min-w-0">
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${m.menu_type === 'page' ? 'bg-brand-50 text-brand-600' : 'bg-sky-50 text-sky-600'}`}>
@@ -378,17 +382,17 @@ export function MenusPage() {
                 </div>
 
                 <div className="flex items-center gap-4 shrink-0">
-                  <Toggle checked={m.is_visible} onChange={(v) => quickUpdate.mutate({ ...m, is_visible: v })} label={<span className="text-xs text-slate-500">{at('Visible')}</span>} />
+                  <Toggle checked={m.is_visible} disabled={!can('pages.edit')} onChange={(v) => quickUpdate.mutate({ ...m, is_visible: v })} label={<span className="text-xs text-slate-500">{at('Visible')}</span>} />
                   <div className="flex items-center gap-1">
                     {m.menu_type === 'page' && (
                       <Link to={`/admin/menus/${m.id}`} className="btn-primary !py-1.5 !px-3 !text-xs">
-                        <i className="fa-solid fa-pen-to-square" /> {at('Edit content')}
+                        <i className={can('pages.edit') ? 'fa-solid fa-pen-to-square' : 'fa-solid fa-eye'} /> {can('pages.edit') ? at('Edit content') : at('View content')}
                       </Link>
                     )}
-                    <button className="icon-btn" title={at('Menu settings')} aria-label={at('Menu settings')} onClick={() => { setEditing(m); setFormOpen(true); }}>
+                    {can('pages.edit') && <button className="icon-btn" title={at('Menu settings')} aria-label={at('Menu settings')} onClick={() => { setEditing(m); setFormOpen(true); }}>
                       <i className="fa-solid fa-gear" />
-                    </button>
-                    <button
+                    </button>}
+                    {can('pages.delete') && <button
                       className="icon-btn hover:!text-rose-600"
                       title={at('Delete')}
                       aria-label={at('Delete')}
@@ -403,7 +407,7 @@ export function MenusPage() {
                       }}
                     >
                       <i className="fa-solid fa-trash" />
-                    </button>
+                    </button>}
                   </div>
                 </div>
               </div>

@@ -6,17 +6,12 @@ files are copied into the database at startup (and when first requested), and se
 """
 from pathlib import Path
 
-from sqlalchemy import Engine, select, text
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .config import settings
 from .models import Media
-
-
-def upgrade_schema(engine: Engine) -> None:
-    """Add columns that newer versions need to tables created by older versions (idempotent)."""
-    with engine.begin() as conn:
-        conn.execute(text("ALTER TABLE media ADD COLUMN IF NOT EXISTS data BYTEA"))
+from .schema_upgrade import upgrade_schema  # noqa: F401  (adds media.data to older databases)
 
 
 def _disk_file(filename: str) -> Path | None:

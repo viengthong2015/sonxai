@@ -66,7 +66,9 @@ Website: http://localhost:5173 · Admin: http://localhost:5173/admin
 
 The admin username and password are `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` in
 `backend/.env`. After the first login, change the password from the account menu
-(top-right) → **Change password**.
+(top-right) → **Change password**. This account has the built-in **Administrator** role (full access).
+When an older installation is upgraded to Users & Roles, every existing account gets the Administrator role
+once, so nobody is locked out; give staff narrower roles afterwards under **Users & Roles**.
 
 ## Using the admin panel
 
@@ -82,9 +84,9 @@ The admin username and password are `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PA
 | **Translations** | Translate from English into the language chosen in **Translate into**. **Label translate**: interface wording (menu names, buttons, form labels, short header/footer labels such as the school name, the Records field and form wording, and the admin panel text). **Content translate**: descriptions and page text (every block of every page, plus footer text, address and search-engine descriptions). Translations apply everywhere; anything not translated shows in English. |
 | **Languages** | Only adds or removes languages (e.g. Hmong `hmn`, White Hmong `mww`, Khmer `km`), shows or hides them on the website and orders the language switch. Each language can have its own **font** (WOFF2/WOFF/TTF/OTF, up to 10 MB, stored in the database so it survives redeploys); it is applied automatically wherever that language is shown, on the website and in the admin panel. No translating happens here. |
 | **Applications** | Admission requests from the "Apply now" pop-up and the Application form block. Set a status and keep internal notes. |
-| **Records** | Individual information about students and teachers (one record per person, by **person type**). Search by name or ID, filter by dropdown values, open a person to see and edit their profile, fill in **forms** (once per person, or many dated entries such as health checks), see who changed what (**History**), archive and restore, delete permanently only after archiving, and **Export CSV** (opens in Excel, Lao text intact). Two people editing the same record at once cannot overwrite each other: the second is asked to reload. Today every administrator may do all of this; each action already checks a permission (`records.view`, `records.create`, `records.edit`, `records.delete`, `records.setup` in `backend/app/records/permissions.py`), ready for role management later. |
+| **Records** | Individual information about students and teachers (one record per person, by **person type**). Search by name or ID, filter by dropdown values, open a person to see and edit their profile, fill in **forms** (once per person, or many dated entries such as health checks), see who changed what (**History**), archive and restore, delete permanently only after archiving, and **Export CSV** (opens in Excel, Lao text intact). Two people editing the same record at once cannot overwrite each other: the second is asked to reload. What each person may do here (view, add, edit, delete) comes from their role under **Users & Roles**. |
 | **Data setup** | Decide what is collected, with no database changes: **Attributes** (fields with a type: text, long text, whole number, number, date, email, phone, yes/no, dropdown, multi-choice, plus limits such as max length or no future dates), **Option sets** (the choices of dropdowns; options in use are turned off, not removed), **Person types** (student, teacher, … and which attributes make up their profile: required, unique such as Student ID, shown in the list, searchable, used as the name) and **Forms** (sections of attributes, required fields, help text, once or many times). Translate all of this wording under **Translations → Label translate → Data collection**. |
-| **Administrators** | Add or disable admin accounts and reset their passwords. |
+| **Users & Roles** | **Users**: add staff accounts, give each one a role and a language, deactivate or delete them, reset passwords. **Roles**: make roles such as "Teacher" or "Translator" and tick, per sidebar screen, what the role may do (**View**, **Create**, **Edit**, **Delete**, and **Publish** or **Manage** where they apply). **View** decides whether the screen appears in the sidebar. Changes apply at once, with no code changes. The built-in **Administrator** role always has full access and cannot be changed or deleted; a role still given to someone cannot be deleted. |
 
 Images are uploaded from any image field (Upload / Library). Allowed formats are PNG, JPEG,
 GIF and WebP, up to 5 MB.
@@ -93,8 +95,9 @@ GIF and WebP, up to 5 MB.
 
 - **Website content** (pages, menus, settings): edit any page and pick a language in the editor's language switch.
   Each field shows the English text above it with **Copy English** and **Auto-translate**. Website changes appear after **Publish**.
-- **Admin panel**: every staff member picks their admin language in the top bar (or on the login page).
-  Translate the admin wording under **Translations → Label translate → Admin panel text**. These translations apply
+- **Admin panel**: every staff member picks their admin language in the top bar (or on the login page). The choice
+  is saved with their account (an administrator can also set it under **Users & Roles**), so it follows them to any
+  computer. Translate the admin wording under **Translations → Label translate → Admin panel text**. These translations apply
   immediately (no publishing), because only staff see them. Keep `{placeholders}` such as `{name}` unchanged.
 - **Auto-translate (optional)** uses Google Cloud Translation. Without a key the buttons are hidden and you translate by hand.
   To turn it on:
@@ -118,6 +121,9 @@ GIF and WebP, up to 5 MB.
   and an IP is blocked for 15 minutes after 8 failed attempts.
 - The session is a signed JWT in an **httpOnly, SameSite=Lax** cookie, so JavaScript cannot
   read it. Changing a password or disabling a user invalidates their existing sessions.
+- Roles are enforced by the server on every request, not only by hiding buttons. The permission codes and rules
+  live in `backend/app/access.py`. Nobody can give a role or a user more permissions than they have themselves,
+  change their own role, or deactivate or delete their own account. An account without a role can do nothing.
 - CSRF protection: every write request must send the `X-Requested-With` header, and CORS
   only allows the configured origins.
 - All CMS content is sanitised on the server. Rich text goes through an allow-list HTML

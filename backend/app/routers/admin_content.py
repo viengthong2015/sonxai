@@ -1,9 +1,14 @@
-"""Admin endpoints for menus, page blocks, preview and publishing."""
+"""Admin endpoints for menus, page blocks, preview and publishing.
+
+Every endpoint checks the signed-in user's permissions (access.py). Translators (translations.edit)
+save their work through the same menu and block endpoints, but may only change translations.
+"""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
+from ..access import CONTENT_VIEWING, ensure_edit_or_translation, language_codes, require
 from ..database import get_db
 from ..deps import get_current_user
 from ..models import Block, Menu, Publication, User
@@ -21,6 +26,8 @@ from ..schemas import (
 from ..services import (
     build_snapshot,
     diff_snapshots,
+    effective_settings,
+    get_settings_row,
     latest_publication,
     page_payload,
     restore_snapshot,
@@ -30,6 +37,17 @@ from ..services import (
 router = APIRouter(prefix="/api/admin", tags=["admin: content"], dependencies=[Depends(get_current_user)])
 
 RESERVED_SLUGS = {"admin", "api", "uploads", "assets", "preview", "static", "login"}
+
+# Translations shows and saves the menus and page content too.
+READ_PAGES = [Depends(require("pages.view", "translations.view"))]
+
+
+def _language_codes(db: Session) -> set[str]:
+    return language_codes(effective_settings(get_settings_row(db).data))
+
+
+def _menu_fields(menu: Menu) -> dict:
+    return {k: getattr(menu, k) for k in MenuIn.model_fields}
 
 
 # ---------------------------------------------------------------- helpers
@@ -92,7 +110,7 @@ def _renumber_blocks(db: Session, menu_id: int, ordered: list[Block]) -> None:
 
 
 # ---------------------------------------------------------------- menus
-@router.get("/menus", response_model=list[MenuOut])
+@router.get("/menus", response_model=list[MenuOut], dependencies=READ_PAGES)
 def list_menus(db: Session = Depends(get_db)):
     rows = db.execute(
         select(Menu, func.count(Block.id))
@@ -103,14 +121,14 @@ def list_menus(db: Session = Depends(get_db)):
     return [_menu_out(m, c) for m, c in rows]
 
 
-@router.get("/menus/{menu_id}", response_model=MenuOut)
+@router.get("/menus/{menu_id}", response_model=MenuOut, dependencies=READ_PAGES)
 def get_menu(menu_id: int, db: Session = Depends(get_db)):
     menu = _get_menu(db, menu_id)
     count = db.scalar(select(func.count(Block.id)).where(Block.menu_id == menu_id)) or 0
     return _menu_out(menu, count)
 
 
-@router.post("/menus", response_model=MenuOut, status_code=status.HTTP_201_CREATED)
+@router.post("/menus", response_model=MenuOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require("pages.create"))])
 def create_menu(payload: MenuIn, db: Session = Depends(get_db)):
     _validate_slug(db, payload.slug)
     menu = Menu()
@@ -125,8 +143,9 @@ def create_menu(payload: MenuIn, db: Session = Depends(get_db)):
 
 
 @router.put("/menus/{menu_id}", response_model=MenuOut)
-def update_menu(menu_id: int, payload: MenuIn, db: Session = Depends(get_db)):
+def update_menu(menu_id: int, payload: MenuIn, user: User = Depends(require("pages.edit", "translations.edit")), db: Session = Depends(get_db)):
     menu = _get_menu(db, menu_id)
+    ensure_edit_or_translation(user, "pages.edit", _menu_fields(menu), payload.model_dump(), _language_codes(db))
     _validate_slug(db, payload.slug, exclude_id=menu_id)
     _apply_menu(menu, payload)
     if menu.is_home:
@@ -135,13 +154,13 @@ def update_menu(menu_id: int, payload: MenuIn, db: Session = Depends(get_db)):
     return get_menu(menu_id, db)
 
 
-@router.delete("/menus/{menu_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/menus/{menu_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require("pages.delete"))])
 def delete_menu(menu_id: int, db: Session = Depends(get_db)):
     db.delete(_get_menu(db, menu_id))
     db.commit()
 
 
-@router.post("/menus/reorder", response_model=list[MenuOut])
+@router.post("/menus/reorder", response_model=list[MenuOut], dependencies=[Depends(require("pages.edit"))])
 def reorder_menus(payload: ReorderIn, db: Session = Depends(get_db)):
     menus = {m.id: m for m in db.scalars(select(Menu)).all()}
     if set(payload.ids) != set(menus) or len(payload.ids) != len(menus):
@@ -153,12 +172,12 @@ def reorder_menus(payload: ReorderIn, db: Session = Depends(get_db)):
 
 
 # ---------------------------------------------------------------- blocks
-@router.get("/menus/{menu_id}/blocks", response_model=list[BlockOut])
+@router.get("/menus/{menu_id}/blocks", response_model=list[BlockOut], dependencies=READ_PAGES)
 def list_blocks(menu_id: int, db: Session = Depends(get_db)):
     return _get_menu(db, menu_id).blocks
 
 
-@router.post("/menus/{menu_id}/blocks", response_model=BlockOut, status_code=status.HTTP_201_CREATED)
+@router.post("/menus/{menu_id}/blocks", response_model=BlockOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require("pages.create"))])
 def create_block(menu_id: int, payload: BlockCreate, db: Session = Depends(get_db)):
     menu = _get_menu(db, menu_id)
     if menu.menu_type != "page":
@@ -174,17 +193,20 @@ def create_block(menu_id: int, payload: BlockCreate, db: Session = Depends(get_d
 
 
 @router.put("/blocks/{block_id}", response_model=BlockOut)
-def update_block(block_id: int, payload: BlockUpdate, db: Session = Depends(get_db)):
+def update_block(block_id: int, payload: BlockUpdate, user: User = Depends(require("pages.edit", "translations.edit")), db: Session = Depends(get_db)):
     block = _get_block(db, block_id)
-    if payload.data is not None:
-        block.data = _clean(payload.data)
-    if payload.is_visible is not None:
-        block.is_visible = payload.is_visible
+    data = _clean(payload.data) if payload.data is not None else block.data
+    is_visible = payload.is_visible if payload.is_visible is not None else block.is_visible
+    ensure_edit_or_translation(
+        user, "pages.edit", (block.data, block.is_visible), (data, is_visible), _language_codes(db)
+    )
+    block.data = data
+    block.is_visible = is_visible
     db.commit()
     return block
 
 
-@router.delete("/blocks/{block_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/blocks/{block_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require("pages.delete"))])
 def delete_block(block_id: int, db: Session = Depends(get_db)):
     block = _get_block(db, block_id)
     menu = block.menu
@@ -195,7 +217,7 @@ def delete_block(block_id: int, db: Session = Depends(get_db)):
     db.commit()
 
 
-@router.post("/blocks/{block_id}/duplicate", response_model=BlockOut, status_code=status.HTTP_201_CREATED)
+@router.post("/blocks/{block_id}/duplicate", response_model=BlockOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require("pages.create"))])
 def duplicate_block(block_id: int, db: Session = Depends(get_db)):
     src = _get_block(db, block_id)
     menu = src.menu
@@ -208,7 +230,7 @@ def duplicate_block(block_id: int, db: Session = Depends(get_db)):
     return copy
 
 
-@router.post("/menus/{menu_id}/blocks/reorder", response_model=list[BlockOut])
+@router.post("/menus/{menu_id}/blocks/reorder", response_model=list[BlockOut], dependencies=[Depends(require("pages.edit"))])
 def reorder_blocks(menu_id: int, payload: ReorderIn, db: Session = Depends(get_db)):
     menu = _get_menu(db, menu_id)
     by_id = {b.id: b for b in menu.blocks}
@@ -221,12 +243,15 @@ def reorder_blocks(menu_id: int, payload: ReorderIn, db: Session = Depends(get_d
 
 
 # ---------------------------------------------------------------- preview (draft)
-@router.get("/preview/site")
+PREVIEW = [Depends(require(*CONTENT_VIEWING))]
+
+
+@router.get("/preview/site", dependencies=PREVIEW)
 def preview_site(db: Session = Depends(get_db)):
     return site_payload(build_snapshot(db), None)
 
 
-@router.get("/preview/home")
+@router.get("/preview/home", dependencies=PREVIEW)
 def preview_home(db: Session = Depends(get_db)):
     page = page_payload(build_snapshot(db), None)
     if page is None:
@@ -234,7 +259,7 @@ def preview_home(db: Session = Depends(get_db)):
     return page
 
 
-@router.get("/preview/pages/{slug}")
+@router.get("/preview/pages/{slug}", dependencies=PREVIEW)
 def preview_page(slug: str, db: Session = Depends(get_db)):
     page = page_payload(build_snapshot(db), slug)
     if page is None:
@@ -249,6 +274,7 @@ def _publisher_name(pub: Publication | None) -> str | None:
     return pub.published_by.full_name or pub.published_by.username
 
 
+# Every signed-in user: the top bar shows whether there are unpublished changes.
 @router.get("/publish/status")
 def publish_status(db: Session = Depends(get_db)):
     live = latest_publication(db)
@@ -262,14 +288,14 @@ def publish_status(db: Session = Depends(get_db)):
 
 
 @router.post("/publish")
-def publish(payload: PublishIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def publish(payload: PublishIn, user: User = Depends(require("publish.publish")), db: Session = Depends(get_db)):
     pub = Publication(snapshot=build_snapshot(db), note=payload.note.strip(), published_by_id=user.id)
     db.add(pub)
     db.commit()
     return {"id": pub.id, "published_at": pub.published_at}
 
 
-@router.get("/publications", response_model=list[PublicationOut])
+@router.get("/publications", response_model=list[PublicationOut], dependencies=[Depends(require("publish.view"))])
 def list_publications(db: Session = Depends(get_db)):
     pubs = db.scalars(
         select(Publication)
@@ -291,7 +317,7 @@ def list_publications(db: Session = Depends(get_db)):
     ]
 
 
-@router.post("/publications/{pub_id}/restore")
+@router.post("/publications/{pub_id}/restore", dependencies=[Depends(require("publish.publish"))])
 def restore_publication(pub_id: int, db: Session = Depends(get_db)):
     pub = db.get(Publication, pub_id)
     if pub is None:

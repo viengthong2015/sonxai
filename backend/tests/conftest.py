@@ -34,11 +34,14 @@ from sqlalchemy import text  # noqa: E402
 
 from app.database import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import User  # noqa: E402
+from app.access import ensure_roles  # noqa: E402
+from app.models import Role, User  # noqa: E402
 from app.security import create_access_token, hash_password  # noqa: E402
 from app.config import settings  # noqa: E402
+from app.schema_upgrade import upgrade_schema  # noqa: E402
 
 Base.metadata.create_all(engine)
+upgrade_schema(engine)  # a test database made by an older version lacks newer columns
 
 
 @pytest.fixture(autouse=True)
@@ -63,13 +66,40 @@ def client():
 
 @pytest.fixture
 def admin_client(db):
-    user = User(username="tester", full_name="Tester", password_hash=hash_password("password123"))
+    """Signed in as a user with the Administrator role (may do everything)."""
+    user = User(username="tester", full_name="Tester", password_hash=hash_password("password123"), role_id=ensure_roles(db).id)
     db.add(user)
     db.commit()
     db.refresh(user)
     with TestClient(app, headers={"X-Requested-With": "XMLHttpRequest"}) as c:
         c.cookies.set(settings.cookie_name, create_access_token(user))
         yield c
+
+
+@pytest.fixture
+def client_as(db):
+    """client_as("pages.view", "pages.edit"): a client signed in as a new user whose role grants
+    exactly these permission codes (no codes: a role that grants nothing)."""
+    clients = []
+
+    def make(*codes: str, username: str | None = None) -> TestClient:
+        n = len(clients) + 1
+        role = Role(name=f"Role {n}", permissions=list(codes))
+        db.add(role)
+        db.flush()
+        user = User(username=username or f"user{n}", full_name=f"User {n}", password_hash=hash_password("password123"), role_id=role.id)
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        c = TestClient(app, headers={"X-Requested-With": "XMLHttpRequest"})
+        c.__enter__()
+        c.cookies.set(settings.cookie_name, create_access_token(user))
+        clients.append(c)
+        return c
+
+    yield make
+    for c in clients:
+        c.__exit__(None, None, None)
 
 
 def make_jpeg(w: int, h: int, orientation: int | None = None, gps: bool = False) -> bytes:
